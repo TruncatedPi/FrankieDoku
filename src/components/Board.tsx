@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
-import { BoardCell, CatBreed, HintInvolvedCell, HintResult, InputMode, Puzzle, ThemePalette } from '../engine/types';
+import { BoardCell, CatBreed, HintInvolvedCell, HintResult, InputMode, Puzzle, SpotlightSize, ThemePalette } from '../engine/types';
 import { CatIcon } from './CatIcon';
 import { Sparkles, Eye, X } from 'lucide-react';
 import {
@@ -28,6 +28,7 @@ interface BoardProps {
   activeHint?: HintResult | null;
   gridLineColor?: 'black' | 'white';
   territoryPatterns?: boolean;
+  spotlightSize?: SpotlightSize;
 }
 
 export const Board: React.FC<BoardProps> = ({
@@ -47,7 +48,14 @@ export const Board: React.FC<BoardProps> = ({
   activeHint = null,
   gridLineColor = 'black',
   territoryPatterns = true,
+  spotlightSize = 'medium',
 }) => {
+  const SPOTLIGHT_PRESETS: Record<SpotlightSize, { chip: string; badge: string; boardOffsetPx: number }> = {
+    small: { chip: 'h-7 min-w-[28px] px-1 rounded-lg', badge: 'text-[9px] px-0.5', boardOffsetPx: 272 },
+    medium: { chip: 'h-9 min-w-[36px] px-1.5 rounded-xl', badge: 'text-[11px] px-1', boardOffsetPx: 286 },
+    large: { chip: 'h-11 min-w-[44px] px-1.5 rounded-xl', badge: 'text-xs px-1', boardOffsetPx: 306 },
+  };
+  const spotlightPreset = SPOTLIGHT_PRESETS[spotlightSize] ?? SPOTLIGHT_PRESETS.medium;
   const boardRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const lineColor = gridLineColor === 'white' ? '#ffffff' : '#000000';
@@ -252,8 +260,8 @@ export const Board: React.FC<BoardProps> = ({
         data-testid="game-board"
         className="relative w-full aspect-square mx-auto touch-none select-none rounded-2xl sm:rounded-3xl p-1 sm:p-2.5 shadow-xl bg-white/80 dark:bg-cozy-darkCard/80 backdrop-blur-md border border-amber-900/10 dark:border-white/10 transition-all duration-300 shrink-0"
         style={{
-          maxWidth: 'min(calc(100vw - 8px), 520px, calc(100dvh - 268px))',
-          maxHeight: 'min(calc(100vw - 8px), 520px, calc(100dvh - 268px))',
+          maxWidth: `min(calc(100vw - 8px), 520px, calc(100dvh - ${spotlightPreset.boardOffsetPx}px))`,
+          maxHeight: `min(calc(100vw - 8px), 520px, calc(100dvh - ${spotlightPreset.boardOffsetPx}px))`,
         }}
         onContextMenu={(e) => e.preventDefault()}
         aria-busy={disabled}
@@ -469,17 +477,18 @@ export const Board: React.FC<BoardProps> = ({
       {/* Interactive Territory Spotlight Bar: tap any territory swatch to isolate all of its squares & disjointed islands */}
       <div
         data-testid="territory-spotlight-bar"
-        className="w-full max-w-[520px] px-2 py-1 rounded-2xl bg-white/75 dark:bg-cozy-darkCard/75 backdrop-blur-sm border border-amber-900/10 dark:border-white/10 shadow-xs flex items-center justify-between gap-1.5"
+        data-spotlight-size={spotlightSize}
+        className="w-full max-w-[520px] px-2.5 py-1.5 rounded-2xl bg-white/75 dark:bg-cozy-darkCard/75 backdrop-blur-sm border border-amber-900/10 dark:border-white/10 shadow-xs flex items-center justify-between gap-2"
       >
         <div className="flex items-center gap-1 text-[10px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
-          <Eye className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+          <Eye className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
           <span className="hidden sm:inline">Spotlight:</span>
         </div>
 
         <div
           role="toolbar"
           aria-label="Territory Spotlight"
-          className="flex items-center justify-center gap-1 flex-1 overflow-x-auto no-scrollbar py-0.5"
+          className="flex flex-wrap items-center justify-center gap-1.5 flex-1 min-w-0 py-0.5"
         >
           {Array.from({ length: size }, (_, reg) => {
             const bgCol = palette[reg % palette.length];
@@ -499,7 +508,7 @@ export const Board: React.FC<BoardProps> = ({
                 aria-label={`Spotlight Territory ${name} (${squares} squares${islands > 1 ? `, ${islands} islands` : ''})`}
                 title={`Territory ${name}: ${squares} squares${islands > 1 ? ` across ${islands} split islands` : ''} — tap to spotlight`}
                 onClick={() => setSpotlightRegion((prev) => (prev === reg ? null : reg))}
-                className={`relative h-5 min-w-[22px] px-1 rounded-md border transition-all flex items-center justify-center gap-0.5 shrink-0 ${
+                className={`relative ${spotlightPreset.chip} border-2 transition-all flex items-center justify-center gap-0.5 shrink-0 touch-manipulation ${
                   isActive
                     ? 'ring-2 ring-amber-500 dark:ring-amber-400 border-white scale-110 z-10 shadow-sm'
                     : 'border-black/30 dark:border-white/30 hover:scale-105'
@@ -513,7 +522,7 @@ export const Board: React.FC<BoardProps> = ({
                 {islands > 1 && (
                   <span
                     data-testid={`spotlight-chip-islands-${reg}`}
-                    className="px-0.5 rounded bg-black/65 text-white text-[8px] font-extrabold leading-tight tracking-tighter"
+                    className={`${spotlightPreset.badge} rounded bg-black/70 text-white font-extrabold leading-tight tracking-tighter`}
                   >
                     ×{islands}
                   </span>
@@ -521,7 +530,7 @@ export const Board: React.FC<BoardProps> = ({
                 {isSatisfied && (
                   <span
                     aria-hidden="true"
-                    className="px-0.5 rounded bg-black/60 text-emerald-300 text-[8px] font-extrabold leading-tight"
+                    className={`${spotlightPreset.badge} rounded bg-black/70 text-emerald-300 font-extrabold leading-tight`}
                   >
                     ✓
                   </span>

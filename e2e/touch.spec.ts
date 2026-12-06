@@ -21,15 +21,25 @@ test('captured touch drag fills crossed cells and cancellation ends the gesture'
 
 test('board readability preferences persist and pattern maps load', async ({page}) => {
   await page.goto('./');
+  await expect(page.getByTestId('territory-spotlight-bar')).toHaveAttribute('data-spotlight-size', 'medium');
+  const mediumBox = (await page.getByTestId('spotlight-chip-0').boundingBox())!;
+  expect(mediumBox.height).toBeGreaterThanOrEqual(34);
+
   await page.getByRole('button',{name:'Settings',exact:true}).tap();
-  await page.getByLabel('Cell dividing lines').selectOption('white');
+  await page.getByRole('group',{name:'Cell dividing lines'}).getByRole('button',{name:'White'}).tap();
+  await page.getByRole('group',{name:'Spotlight swatch size'}).getByRole('button',{name:'Large'}).tap();
   await page.getByLabel('Territory texture patterns').uncheck();
   await page.getByRole('button',{name:'Close Settings'}).tap();
   await expect(page.locator('[data-cell]').first()).toHaveCSS('border-top-color','rgb(255, 255, 255)');
+  await expect(page.getByTestId('territory-spotlight-bar')).toHaveAttribute('data-spotlight-size', 'large');
+  const largeBox = (await page.getByTestId('spotlight-chip-0').boundingBox())!;
+  expect(largeBox.height).toBeGreaterThanOrEqual(42);
   await page.waitForTimeout(200);
   await page.reload();
   await expect(page.locator('[data-cell]').first()).toHaveCSS('border-top-color','rgb(255, 255, 255)');
+  await expect(page.getByTestId('territory-spotlight-bar')).toHaveAttribute('data-spotlight-size', 'large');
   await expect(page.getByTestId('territory-spotlight-bar')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByTestId('spotlight-chip-0').tap();
   await expect(page.getByTestId('spotlight-clear')).toBeVisible();
   await page.getByRole('button',{name:'Free Play',exact:true}).tap();

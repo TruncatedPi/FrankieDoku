@@ -1,6 +1,6 @@
 import React from 'react';
 import { X, Volume2, VolumeX, Heart, Shield, Sparkles, Palette, Trash2, Moon, Sun } from 'lucide-react';
-import { UserSettings, CatBreed, PlayStyle, ThemePalette } from '../engine/types';
+import { UserSettings, CatBreed, PlayStyle, SpotlightSize, ThemePalette } from '../engine/types';
 import { CatIcon } from './CatIcon';
 import { APP_VERSION } from '../utils/version';
 
@@ -311,18 +311,121 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          <section className="space-y-2">
-            <h3 className="font-bold">Board readability</h3>
-            <label className="flex justify-between items-center">Cell dividing lines
-              <select aria-label="Cell dividing lines" value={settings.gridLineColor} onChange={e => onUpdateSettings({gridLineColor: e.target.value as 'black' | 'white'})} className="rounded p-2 bg-white text-black">
-                <option value="black">Black</option><option value="white">White</option>
-              </select>
+          {/* Board Readability */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 space-y-3">
+            <div>
+              <span className="font-bold text-slate-800 dark:text-slate-100 block text-sm">
+                Board Readability
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                Customize grid outlines, spotlight swatches, and territory textures
+              </span>
+            </div>
+
+            {/* Cell Dividing Lines */}
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <span className="font-medium text-slate-700 dark:text-slate-200 block">
+                  Cell Dividing Lines
+                </span>
+                <span className="text-[10px] text-slate-400 block">
+                  Outline contrast around squares and regions
+                </span>
+              </div>
+              <div
+                role="group"
+                aria-label="Cell dividing lines"
+                className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-white/10 shrink-0"
+              >
+                <button
+                  type="button"
+                  aria-pressed={settings.gridLineColor === 'black'}
+                  onClick={() => onUpdateSettings({ gridLineColor: 'black' })}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    settings.gridLineColor === 'black'
+                      ? 'bg-white dark:bg-amber-500 text-amber-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span aria-hidden="true" className="w-4 h-4 rounded-sm bg-amber-300 border-2 border-slate-950 shrink-0" />
+                  <span>Black</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={settings.gridLineColor === 'white'}
+                  onClick={() => onUpdateSettings({ gridLineColor: 'white' })}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    settings.gridLineColor === 'white'
+                      ? 'bg-white dark:bg-amber-500 text-amber-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span aria-hidden="true" className="w-4 h-4 rounded-sm bg-slate-700 border-2 border-white shadow-xs shrink-0" />
+                  <span>White</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Spotlight Swatches Size */}
+            <div className="pt-2.5 border-t border-slate-200/50 dark:border-white/5 space-y-1.5">
+              <div>
+                <span className="font-medium text-slate-700 dark:text-slate-200 block">
+                  Spotlight Swatches
+                </span>
+                <span className="text-[10px] text-slate-400 block">
+                  Size of territory isolate buttons below the map
+                </span>
+              </div>
+              <div
+                role="group"
+                aria-label="Spotlight swatch size"
+                className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-white/10"
+              >
+                {([
+                  { id: 'small', label: 'Small', boxClass: 'w-2.5 h-2.5' },
+                  { id: 'medium', label: 'Medium', boxClass: 'w-3.5 h-3.5' },
+                  { id: 'large', label: 'Large', boxClass: 'w-4 h-4' },
+                ] as { id: SpotlightSize; label: string; boxClass: string }[]).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={settings.spotlightSize === opt.id}
+                    onClick={() => onUpdateSettings({ spotlightSize: opt.id })}
+                    className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all ${
+                      settings.spotlightSize === opt.id
+                        ? 'bg-white dark:bg-amber-500 text-amber-900 dark:text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`${opt.boxClass} rounded-sm bg-amber-400 border border-black/30 dark:border-white/40 shrink-0`}
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Territory Texture Patterns */}
+            <label className="flex items-center justify-between gap-3 pt-2.5 border-t border-slate-200/50 dark:border-white/5 cursor-pointer">
+              <div>
+                <span className="font-medium text-slate-700 dark:text-slate-200 block">
+                  Territory Texture Patterns
+                </span>
+                <span className="text-[10px] text-slate-400 block">
+                  Textures one of each similar-color pair, leaving half solid. Tap swatches below the board to isolate islands.
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                aria-label="Territory texture patterns"
+                checked={settings.territoryPatterns}
+                onChange={(e) => onUpdateSettings({ territoryPatterns: e.target.checked })}
+                className="w-4 h-4 accent-amber-500 rounded shrink-0"
+              />
             </label>
-            <label className="flex justify-between items-center text-sm font-medium text-slate-700 dark:text-slate-200">Territory texture patterns
-              <input type="checkbox" aria-label="Territory texture patterns" checked={settings.territoryPatterns} onChange={e => onUpdateSettings({territoryPatterns: e.target.checked})} className="w-4 h-4 accent-amber-500 rounded" />
-            </label>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Textures one of each similar-color pair, leaving about half the territories solid. Tap any swatch below the board to spotlight all islands of a territory.</p>
-          </section>
+          </div>
           {/* Theme Palette */}
           <div className="space-y-2">
             <span className="font-bold text-slate-800 dark:text-slate-100 block text-sm">

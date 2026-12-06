@@ -52,6 +52,15 @@ test('malformed JSON and wrong-shaped settings/progress recover without crashing
   data.set('meowdoku_settings_v1', JSON.stringify({ theme: 'midnight' }));
   assert.equal(loadSettings().darkMode, true);
 
+  // Verify spotlightSize defaults to medium, persists valid sizes, and sanitizes invalid values
+  assert.equal(DEFAULT_SETTINGS.spotlightSize, 'medium');
+  for (const sz of ['small', 'medium', 'large'] as const) {
+    data.set('meowdoku_settings_v1', JSON.stringify({ spotlightSize: sz }));
+    assert.equal(loadSettings().spotlightSize, sz);
+  }
+  data.set('meowdoku_settings_v1', JSON.stringify({ spotlightSize: 'huge' }));
+  assert.equal(loadSettings().spotlightSize, 'medium');
+
   data.set('meowdoku_campaign_v1', JSON.stringify({ 'level-1': null }));
   assert.deepEqual(loadCampaignProgress(), {});
 });

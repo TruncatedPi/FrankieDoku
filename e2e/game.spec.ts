@@ -370,7 +370,7 @@ test('gold hint frame and translucent preview remain distinct with white divider
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.goto('./');
   await page.getByRole('button', {name:'Settings',exact:true}).click();
-  await page.getByLabel('Cell dividing lines').selectOption('white');
+  await page.getByRole('group', {name:'Cell dividing lines'}).getByRole('button', {name:'White'}).click();
   await page.getByRole('button', {name:'Close Settings'}).click();
   await page.getByRole('button', {name:'Hint',exact:true}).click();
   const frame = page.getByTestId('hint-cell-outline').first();

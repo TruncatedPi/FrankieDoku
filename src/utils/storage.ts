@@ -10,7 +10,7 @@ const DAILY_KEY = 'meowdoku_daily_v1';
 const STATS_KEY = 'meowdoku_stats_v1';
 const SAVED_GAME_KEY = 'meowdoku_saved_session_v2';
 export const DEFAULT_SETTINGS: UserSettings = {
-  gridLineColor: "black", territoryPatterns: true,
+  gridLineColor: "black", territoryPatterns: true, spotlightSize: 'medium',
   soundEnabled: true, hapticsEnabled: true, volume: 0.6, playStyle: 'classic',
   autoCross: true, highlightConflicts: true, dimCompleted: true, catBreed: 'frankie', theme: 'cozy', darkMode: false,
 };
@@ -42,6 +42,9 @@ export function sanitizeSettings(value: unknown): UserSettings {
     result.darkMode = true;
   }
   if (value.gridLineColor === "black" || value.gridLineColor === "white") result.gridLineColor = value.gridLineColor;
+  if (value.spotlightSize === 'small' || value.spotlightSize === 'medium' || value.spotlightSize === 'large') {
+    result.spotlightSize = value.spotlightSize;
+  }
   return result;
 }
 export const loadSettings = () => sanitizeSettings(read(SETTINGS_KEY));

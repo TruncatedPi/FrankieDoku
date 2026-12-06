@@ -181,6 +181,7 @@ export function App() {
           highlightConflicts={settings.highlightConflicts}
           gridLineColor={settings.gridLineColor}
           territoryPatterns={settings.territoryPatterns}
+          spotlightSize={settings.spotlightSize}
           satisfiedRows={satisfiedRows}
           satisfiedCols={satisfiedCols}
           satisfiedRegions={satisfiedRegions}
