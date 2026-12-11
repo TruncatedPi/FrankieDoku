@@ -1,5 +1,5 @@
 import { BoardCell, Coordinate, Puzzle } from './types';
-import { isValidPlacement, solvePuzzle } from './solver';
+import { getRegionCount, getRegionNeeded, isValidPlacement, solvePuzzle, hasValidPair } from './solver';
 import { CAMPAIGNS, getCampaignForLevel } from '../data/levels';
 
 export interface PuzzleDifficultyMetrics {
@@ -65,25 +65,44 @@ const metricsCache = new WeakMap<Puzzle, PuzzleDifficultyMetrics>();
 export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics {
   const cached = metricsCache.get(puzzle);
   if (cached) return cached;
-  const { size, regions } = puzzle;
+  const { size, regions, blockedCells, givenCats, doubleRegion } = puzzle;
+  const regionCount = getRegionCount(size, doubleRegion);
+  const blockedSet = new Set((blockedCells ?? []).map((b) => b.row * size + b.col));
+  const givenSet = new Set((givenCats ?? []).map((g) => g.row * size + g.col));
   const cells: BoardCell[] = [];
-  const regionSizes = new Array<number>(size).fill(0);
+  const regionSizes = new Array<number>(regionCount).fill(0);
 
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
+      const key = r * size + c;
+      if (blockedSet.has(key)) {
+        cells.push({
+          row: r,
+          col: c,
+          region: regions[r][c],
+          state: 'mark',
+          hasConflict: false,
+          isHinted: false,
+          isBlocked: true,
+        });
+        continue;
+      }
       regionSizes[regions[r][c]]++;
       cells.push({
         row: r,
         col: c,
         region: regions[r][c],
-        state: 'empty',
+        state: givenSet.has(key) ? 'cat' : 'empty',
         hasConflict: false,
         isHinted: false,
+        isLocked: givenSet.has(key) || undefined,
       });
     }
   }
 
-  const minRegionSize = Math.min(...regionSizes);
+  const minRegionSize = Math.min(
+    ...regionSizes.map((cnt, reg) => (reg === doubleRegion ? Math.ceil(cnt / 2) : cnt))
+  );
 
   let nakedSingleSteps = 0;
   let pointingClaimingSteps = 0;
@@ -113,18 +132,28 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
 
     // Auto-cross any empty cells directly blocked by placed cats
     for (const c of cells) {
-      if (c.state === 'empty' && !isValidPlacement(c.row, c.col, placedCats, regions)) {
+      if (!c.isBlocked && c.state === 'empty' && !isValidPlacement(c.row, c.col, placedCats, regions, doubleRegion)) {
         c.state = 'mark';
       }
     }
 
     // 1. Naked Singles (in region, row, or col)
     let placedAnySingle = false;
-    for (let reg = 0; reg < size; reg++) {
-      if (placedCats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
-      const cand = cells.filter((item) => regions[item.row][item.col] === reg && item.state === 'empty');
-      if (cand.length === 1) {
+    for (let reg = 0; reg < regionCount; reg++) {
+      const needed = getRegionNeeded(reg, placedCats, regions, doubleRegion);
+      if (needed <= 0) continue;
+      const cand = cells.filter((item) => !item.isBlocked && regions[item.row][item.col] === reg && item.state === 'empty');
+      if (needed === 1 && cand.length === 1) {
         cand[0].state = 'cat';
+        nakedSingleSteps++;
+        score += 1;
+        firstCatPlaced = true;
+        placedAnySingle = true;
+        break;
+      }
+      if (needed === 2 && cand.length === 2 && hasValidPair(cand)) {
+        cand[0].state = 'cat';
+        cand[1].state = 'cat';
         nakedSingleSteps++;
         score += 1;
         firstCatPlaced = true;
@@ -136,7 +165,7 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
 
     for (let r = 0; r < size; r++) {
       if (placedCats.some((cat) => cat.row === r)) continue;
-      const cand = cells.filter((c) => c.row === r && c.state === 'empty');
+      const cand = cells.filter((c) => !c.isBlocked && c.row === r && c.state === 'empty');
       if (cand.length === 1) {
         cand[0].state = 'cat';
         nakedSingleSteps++;
@@ -150,7 +179,7 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
 
     for (let c = 0; c < size; c++) {
       if (placedCats.some((cat) => cat.col === c)) continue;
-      const cand = cells.filter((item) => item.col === c && item.state === 'empty');
+      const cand = cells.filter((item) => !item.isBlocked && item.col === c && item.state === 'empty');
       if (cand.length === 1) {
         cand[0].state = 'cat';
         nakedSingleSteps++;
@@ -166,13 +195,13 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
 
     // 2. Pointing & Claiming (single line <-> single territory reduction)
     let didPointing = false;
-    for (let reg = 0; reg < size; reg++) {
-      if (placedCats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
-      const regCells = cells.filter((c) => c.state === 'empty' && regions[c.row][c.col] === reg);
+    for (let reg = 0; reg < regionCount; reg++) {
+      if (getRegionNeeded(reg, placedCats, regions, doubleRegion) !== 1) continue;
+      const regCells = cells.filter((c) => !c.isBlocked && c.state === 'empty' && regions[c.row][c.col] === reg);
       if (regCells.length === 0) continue;
       const r0 = regCells[0].row;
       if (regCells.every((c) => c.row === r0)) {
-        const targets = cells.filter((c) => c.state === 'empty' && c.row === r0 && regions[c.row][c.col] !== reg);
+        const targets = cells.filter((c) => !c.isBlocked && c.state === 'empty' && c.row === r0 && regions[c.row][c.col] !== reg);
         if (targets.length > 0) {
           targets.forEach((t) => (t.state = 'mark'));
           pointingClaimingSteps++;
@@ -183,7 +212,7 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
       }
       const c0 = regCells[0].col;
       if (regCells.every((c) => c.col === c0)) {
-        const targets = cells.filter((c) => c.state === 'empty' && c.col === c0 && regions[c.row][c.col] !== reg);
+        const targets = cells.filter((c) => !c.isBlocked && c.state === 'empty' && c.col === c0 && regions[c.row][c.col] !== reg);
         if (targets.length > 0) {
           targets.forEach((t) => (t.state = 'mark'));
           pointingClaimingSteps++;
@@ -197,11 +226,11 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
 
     for (let r = 0; r < size; r++) {
       if (placedCats.some((cat) => cat.row === r)) continue;
-      const rCells = cells.filter((c) => c.state === 'empty' && c.row === r);
+      const rCells = cells.filter((c) => !c.isBlocked && c.state === 'empty' && c.row === r);
       if (rCells.length === 0) continue;
       const reg0 = regions[r][rCells[0].col];
-      if (rCells.every((c) => regions[r][c.col] === reg0)) {
-        const targets = cells.filter((c) => c.state === 'empty' && regions[c.row][c.col] === reg0 && c.row !== r);
+      if (getRegionNeeded(reg0, placedCats, regions, doubleRegion) === 1 && rCells.every((c) => regions[r][c.col] === reg0)) {
+        const targets = cells.filter((c) => !c.isBlocked && c.state === 'empty' && regions[c.row][c.col] === reg0 && c.row !== r);
         if (targets.length > 0) {
           targets.forEach((t) => (t.state = 'mark'));
           pointingClaimingSteps++;
@@ -215,11 +244,11 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
 
     for (let c = 0; c < size; c++) {
       if (placedCats.some((cat) => cat.col === c)) continue;
-      const cCells = cells.filter((item) => item.state === 'empty' && item.col === c);
+      const cCells = cells.filter((item) => !item.isBlocked && item.state === 'empty' && item.col === c);
       if (cCells.length === 0) continue;
       const reg0 = regions[cCells[0].row][c];
-      if (cCells.every((item) => regions[item.row][c] === reg0)) {
-        const targets = cells.filter((item) => item.state === 'empty' && regions[item.row][item.col] === reg0 && item.col !== c);
+      if (getRegionNeeded(reg0, placedCats, regions, doubleRegion) === 1 && cCells.every((item) => regions[item.row][c] === reg0)) {
+        const targets = cells.filter((item) => !item.isBlocked && item.state === 'empty' && regions[item.row][item.col] === reg0 && item.col !== c);
         if (targets.length > 0) {
           targets.forEach((t) => (t.state = 'mark'));
           pointingClaimingSteps++;
@@ -233,15 +262,15 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
 
     // 3. 1-Step Direct Unit Starvation / Common Neighbor Aloof Overlap
     let didDirectStarvation = false;
-    const emptyCellsNow = cells.filter((c) => c.state === 'empty');
-    for (let reg = 0; reg < size; reg++) {
-      if (placedCats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+    const emptyCellsNow = cells.filter((c) => !c.isBlocked && c.state === 'empty');
+    for (let reg = 0; reg < regionCount; reg++) {
+      if (getRegionNeeded(reg, placedCats, regions, doubleRegion) !== 1) continue;
       const uCells = emptyCellsNow.filter((c) => regions[c.row][c.col] === reg);
       if (uCells.length >= 2) {
         const wipers = emptyCellsNow.filter(
           (target) =>
             regions[target.row][target.col] !== reg &&
-            uCells.every((u) => !isValidPlacement(target.row, target.col, [{ row: u.row, col: u.col }], regions))
+            uCells.every((u) => !isValidPlacement(target.row, target.col, [{ row: u.row, col: u.col }], regions, doubleRegion))
         );
         if (wipers.length > 0) {
           wipers.forEach((n) => (n.state = 'mark'));
@@ -261,7 +290,7 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
         const wipers = emptyCellsNow.filter(
           (target) =>
             target.row !== r &&
-            uCells.every((u) => !isValidPlacement(target.row, target.col, [{ row: u.row, col: u.col }], regions))
+            uCells.every((u) => !isValidPlacement(target.row, target.col, [{ row: u.row, col: u.col }], regions, doubleRegion))
         );
         if (wipers.length > 0) {
           wipers.forEach((n) => (n.state = 'mark'));
@@ -281,7 +310,7 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
         const wipers = emptyCellsNow.filter(
           (target) =>
             target.col !== c &&
-            uCells.every((u) => !isValidPlacement(target.row, target.col, [{ row: u.row, col: u.col }], regions))
+            uCells.every((u) => !isValidPlacement(target.row, target.col, [{ row: u.row, col: u.col }], regions, doubleRegion))
         );
         if (wipers.length > 0) {
           wipers.forEach((n) => (n.state = 'mark'));
@@ -298,7 +327,7 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
     let didSubset = false;
     const rowHasCat = (r: number) => placedCats.some((c) => c.row === r);
     const colHasCat = (c: number) => placedCats.some((cat) => cat.col === c);
-    const regHasCat = (reg: number) => placedCats.some((c) => regions[c.row][c.col] === reg);
+    const regNeeded = (reg: number) => getRegionNeeded(reg, placedCats, regions, doubleRegion);
 
     for (let k = 2; k < size && !didSubset; k++) {
       for (let rStart = 0; rStart <= size - k && !didSubset; rStart++) {
@@ -308,12 +337,17 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
         if (openRows === 0) continue;
 
         const contained: number[] = [];
-        for (let reg = 0; reg < size; reg++) {
-          if (regHasCat(reg)) continue;
+        let containedCats = 0;
+        for (let reg = 0; reg < regionCount; reg++) {
+          const needed = regNeeded(reg);
+          if (needed <= 0) continue;
           const v = emptyCellsNow.filter((c) => regions[c.row][c.col] === reg);
-          if (v.length > 0 && v.every((c) => c.row >= rStart && c.row <= rEnd)) contained.push(reg);
+          if (v.length > 0 && v.every((c) => c.row >= rStart && c.row <= rEnd)) {
+            contained.push(reg);
+            containedCats += needed;
+          }
         }
-        if (contained.length === openRows) {
+        if (containedCats === openRows) {
           const elim = emptyCellsNow.filter(
             (c) => c.row >= rStart && c.row <= rEnd && !contained.includes(regions[c.row][c.col])
           );
@@ -329,7 +363,8 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
 
         const bandCells = emptyCellsNow.filter((c) => c.row >= rStart && c.row <= rEnd);
         const covering = Array.from(new Set(bandCells.map((c) => regions[c.row][c.col])));
-        if (covering.length === openRows && covering.every((t) => !regHasCat(t))) {
+        const coveredCats = covering.reduce((sum, t) => sum + regNeeded(t), 0);
+        if (coveredCats === openRows && covering.every((t) => regNeeded(t) > 0)) {
           const elim = emptyCellsNow.filter(
             (c) => (c.row < rStart || c.row > rEnd) && covering.includes(regions[c.row][c.col])
           );
@@ -351,12 +386,17 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
         if (openCols === 0) continue;
 
         const contained: number[] = [];
-        for (let reg = 0; reg < size; reg++) {
-          if (regHasCat(reg)) continue;
+        let containedCats = 0;
+        for (let reg = 0; reg < regionCount; reg++) {
+          const needed = regNeeded(reg);
+          if (needed <= 0) continue;
           const v = emptyCellsNow.filter((c) => regions[c.row][c.col] === reg);
-          if (v.length > 0 && v.every((c) => c.col >= cStart && c.col <= cEnd)) contained.push(reg);
+          if (v.length > 0 && v.every((c) => c.col >= cStart && c.col <= cEnd)) {
+            contained.push(reg);
+            containedCats += needed;
+          }
         }
-        if (contained.length === openCols) {
+        if (containedCats === openCols) {
           const elim = emptyCellsNow.filter(
             (c) => c.col >= cStart && c.col <= cEnd && !contained.includes(regions[c.row][c.col])
           );
@@ -372,7 +412,8 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
 
         const bandCells = emptyCellsNow.filter((c) => c.col >= cStart && c.col <= cEnd);
         const covering = Array.from(new Set(bandCells.map((c) => regions[c.row][c.col])));
-        if (covering.length === openCols && covering.every((t) => !regHasCat(t))) {
+        const coveredCats = covering.reduce((sum, t) => sum + regNeeded(t), 0);
+        if (coveredCats === openCols && covering.every((t) => regNeeded(t) > 0)) {
           const elim = emptyCellsNow.filter(
             (c) => (c.col < cStart || c.col > cEnd) && covering.includes(regions[c.row][c.col])
           );
@@ -396,32 +437,39 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
     const checkImmediateConflict = (hyp: Coordinate[], rem: BoardCell[]): boolean => {
       for (let r = 0; r < size; r++) if (!hyp.some((cat) => cat.row === r) && !rem.some((c) => c.row === r)) return true;
       for (let c = 0; c < size; c++) if (!hyp.some((cat) => cat.col === c) && !rem.some((item) => item.col === c)) return true;
-      for (let reg = 0; reg < size; reg++) if (!hyp.some((cat) => regions[cat.row][cat.col] === reg) && !rem.some((item) => regions[item.row][item.col] === reg)) return true;
+      for (let reg = 0; reg < regionCount; reg++) {
+        const needed = getRegionNeeded(reg, hyp, regions, doubleRegion);
+        if (needed <= 0) continue;
+        const tRem = rem.filter((item) => regions[item.row][item.col] === reg);
+        if (tRem.length < needed || (needed === 2 && !hasValidPair(tRem))) return true;
+      }
 
-      const rowRegs = new Set<number>();
+      const rowRegCounts = new Map<number, number>();
       for (let r = 0; r < size; r++) {
         if (hyp.some((cat) => cat.row === r)) continue;
         const rRem = rem.filter((c) => c.row === r);
         if (rRem.length > 0 && rRem.every((c) => regions[r][c.col] === regions[r][rRem[0].col])) {
           const rg = regions[r][rRem[0].col];
-          if (rowRegs.has(rg)) return true;
-          rowRegs.add(rg);
+          const next = (rowRegCounts.get(rg) ?? 0) + 1;
+          if (next > getRegionNeeded(rg, hyp, regions, doubleRegion)) return true;
+          rowRegCounts.set(rg, next);
         }
       }
-      const colRegs = new Set<number>();
+      const colRegCounts = new Map<number, number>();
       for (let c = 0; c < size; c++) {
         if (hyp.some((cat) => cat.col === c)) continue;
         const cRem = rem.filter((item) => item.col === c);
         if (cRem.length > 0 && cRem.every((item) => regions[item.row][c] === regions[cRem[0].row][c])) {
           const rg = regions[cRem[0].row][c];
-          if (colRegs.has(rg)) return true;
-          colRegs.add(rg);
+          const next = (colRegCounts.get(rg) ?? 0) + 1;
+          if (next > getRegionNeeded(rg, hyp, regions, doubleRegion)) return true;
+          colRegCounts.set(rg, next);
         }
       }
       const regRows = new Set<number>();
       const regCols = new Set<number>();
-      for (let reg = 0; reg < size; reg++) {
-        if (hyp.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+      for (let reg = 0; reg < regionCount; reg++) {
+        if (getRegionNeeded(reg, hyp, regions, doubleRegion) !== 1) continue;
         const tRem = rem.filter((item) => regions[item.row][item.col] === reg);
         if (tRem.length > 0 && tRem.every((item) => item.row === tRem[0].row)) {
           if (regRows.has(tRem[0].row)) return true;
@@ -437,15 +485,15 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
 
     const getCandidateTier = (cand: BoardCell): number => {
       const hyp = [...placedCats, { row: cand.row, col: cand.col }];
-      const rem = emptyCellsNow.filter((c) => isValidPlacement(c.row, c.col, hyp, regions));
+      const rem = emptyCellsNow.filter((c) => isValidPlacement(c.row, c.col, hyp, regions, doubleRegion));
       if (checkImmediateConflict(hyp, rem)) return 2;
 
-      for (let reg = 0; reg < size; reg++) {
-        if (hyp.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+      for (let reg = 0; reg < regionCount; reg++) {
+        if (getRegionNeeded(reg, hyp, regions, doubleRegion) !== 1) continue;
         const tRem = rem.filter((c) => regions[c.row][c.col] === reg);
         if (tRem.length === 1) {
           const nextHyp = [...hyp, { row: tRem[0].row, col: tRem[0].col }];
-          const nextRem = rem.filter((c) => isValidPlacement(c.row, c.col, nextHyp, regions));
+          const nextRem = rem.filter((c) => isValidPlacement(c.row, c.col, nextHyp, regions, doubleRegion));
           if (checkImmediateConflict(nextHyp, nextRem)) return 3;
         }
       }
@@ -454,7 +502,7 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
         const rRem = rem.filter((c) => c.row === r);
         if (rRem.length === 1) {
           const nextHyp = [...hyp, { row: rRem[0].row, col: rRem[0].col }];
-          const nextRem = rem.filter((c) => isValidPlacement(c.row, c.col, nextHyp, regions));
+          const nextRem = rem.filter((c) => isValidPlacement(c.row, c.col, nextHyp, regions, doubleRegion));
           if (checkImmediateConflict(nextHyp, nextRem)) return 3;
         }
       }
@@ -463,19 +511,19 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
         const cRem = rem.filter((item) => item.col === c);
         if (cRem.length === 1) {
           const nextHyp = [...hyp, { row: cRem[0].row, col: cRem[0].col }];
-          const nextRem = rem.filter((item) => isValidPlacement(item.row, item.col, nextHyp, regions));
+          const nextRem = rem.filter((item) => isValidPlacement(item.row, item.col, nextHyp, regions, doubleRegion));
           if (checkImmediateConflict(nextHyp, nextRem)) return 3;
         }
       }
 
-      for (let reg = 0; reg < size; reg++) {
-        if (hyp.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+      for (let reg = 0; reg < regionCount; reg++) {
+        if (getRegionNeeded(reg, hyp, regions, doubleRegion) !== 1) continue;
         const tRem = rem.filter((c) => regions[c.row][c.col] === reg);
         if (tRem.length >= 2 && tRem.length <= 3) {
           if (
             tRem.every((opt) => {
               const nextHyp = [...hyp, { row: opt.row, col: opt.col }];
-              const nextRem = rem.filter((c) => isValidPlacement(c.row, c.col, nextHyp, regions));
+              const nextRem = rem.filter((c) => isValidPlacement(c.row, c.col, nextHyp, regions, doubleRegion));
               return checkImmediateConflict(nextHyp, nextRem);
             })
           ) {

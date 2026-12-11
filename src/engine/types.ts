@@ -5,10 +5,20 @@ export interface Coordinate {
   col: number;
 }
 
+export type PuzzleTwist =
+  | 'equal_area'
+  | 'symmetric'
+  | 'no_gimme'
+  | 'labyrinth'
+  | 'archipelago'
+  | 'pillars'
+  | 'anchors'
+  | 'twin_den';
+
 export interface Puzzle {
   id: string;
   size: number;
-  // 2D grid of region indices: regions[r][c] in 0..(size - 1)
+  // 2D grid of region indices: regions[r][c] in 0..(size - 1) (or 0..(size - 2) when doubleRegion is set)
   regions: number[][];
   solution?: Coordinate[];
   name?: string;
@@ -16,6 +26,10 @@ export interface Puzzle {
   generatorVersion?: number;
   dailyDate?: string;
   allowDisjointRegions?: boolean;
+  blockedCells?: Coordinate[];
+  givenCats?: Coordinate[];
+  doubleRegion?: number;
+  twist?: PuzzleTwist;
 }
 
 export interface BoardCell {
@@ -29,6 +43,8 @@ export interface BoardCell {
   isHinted?: boolean;
   isMistake?: boolean;
   markColor?: 'black' | 'red';
+  isBlocked?: boolean;
+  isLocked?: boolean;
 }
 
 export interface Move {

@@ -126,6 +126,7 @@ export function App() {
               ? getPuzzleDifficultyInfo(currentPuzzle).isSuperHard
               : false
         }
+        puzzleTwist={gameMode === 'campaign' ? currentPuzzle.twist : undefined}
         gridSize={currentPuzzle.size}
         hearts={hearts}
         maxHearts={maxHearts}

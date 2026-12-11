@@ -2,6 +2,40 @@ import { Coordinate, Puzzle, BoardCell, HintResult, HintInvolvedCell, ThemePalet
 import { assertBoardSize, MIN_SIZE, MAX_SIZE } from './constants';
 import { formatTerritoryTag } from './palettes';
 
+export function getRegionCount(size: number, doubleRegion?: number): number {
+  return doubleRegion !== undefined ? size - 1 : size;
+}
+
+export function getRegionTarget(reg: number, doubleRegion?: number): number {
+  return reg === doubleRegion ? 2 : 1;
+}
+
+export function getRegionNeeded(
+  reg: number,
+  cats: Coordinate[],
+  regions: number[][],
+  doubleRegion?: number
+): number {
+  let placed = 0;
+  for (const q of cats) {
+    if (regions[q.row][q.col] === reg) placed++;
+  }
+  return getRegionTarget(reg, doubleRegion) - placed;
+}
+
+export function hasValidPair(cells: Coordinate[]): boolean {
+  for (let i = 0; i < cells.length; i++) {
+    const a = cells[i];
+    for (let j = i + 1; j < cells.length; j++) {
+      const b = cells[j];
+      if (a.row !== b.row && a.col !== b.col && (Math.abs(a.row - b.row) > 1 || Math.abs(a.col - b.col) > 1)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * Checks if placing a cat at (row, col) is valid given existing placed cats.
  */
@@ -9,9 +43,11 @@ export function isValidPlacement(
   row: number,
   col: number,
   queens: Coordinate[],
-  regions: number[][]
+  regions: number[][],
+  doubleRegion?: number
 ): boolean {
   const targetRegion = regions[row][col];
+  let sameRegCount = 0;
 
   for (const q of queens) {
     // Same row
@@ -19,7 +55,10 @@ export function isValidPlacement(
     // Same column
     if (q.col === col) return false;
     // Same region
-    if (regions[q.row][q.col] === targetRegion) return false;
+    if (regions[q.row][q.col] === targetRegion) {
+      sameRegCount++;
+      if (sameRegCount >= getRegionTarget(targetRegion, doubleRegion)) return false;
+    }
     // Aloof rule: touching horizontally, vertically, or diagonally
     if (Math.abs(q.row - row) <= 1 && Math.abs(q.col - col) <= 1) {
       return false;
@@ -37,47 +76,87 @@ export function solvePuzzle(
   puzzle: Puzzle,
   maxSolutions = 2
 ): Coordinate[][] {
-  const { size, regions } = puzzle;
+  const { size, regions, blockedCells, givenCats, doubleRegion } = puzzle;
   assertBoardSize(size);
   if (!Number.isInteger(maxSolutions) || maxSolutions < 1) throw new RangeError('Solution limit must be a positive integer');
+  const regionCount = getRegionCount(size, doubleRegion);
+  const blockedSet = new Set<number>();
+  if (blockedCells) {
+    for (const b of blockedCells) {
+      if (b.row >= 0 && b.row < size && b.col >= 0 && b.col < size) {
+        blockedSet.add(b.row * size + b.col);
+      }
+    }
+  }
+
   const solutions: Coordinate[][] = [];
   const cols = new Array<number>(size).fill(-1);
+  const regRemaining = Array.from({ length: regionCount }, (_, r) => getRegionTarget(r, doubleRegion));
+  let startRows = 0;
+  let startCols = 0;
+
+  if (givenCats) {
+    for (const g of givenCats) {
+      if (!Number.isInteger(g.row) || !Number.isInteger(g.col) || g.row < 0 || g.row >= size || g.col < 0 || g.col >= size) {
+        return [];
+      }
+      if (blockedSet.has(g.row * size + g.col)) return [];
+      if ((startRows & (1 << g.row)) || (startCols & (1 << g.col))) return [];
+      const reg = regions[g.row][g.col];
+      if (!Number.isInteger(reg) || reg < 0 || reg >= regionCount || regRemaining[reg] <= 0) return [];
+      for (let r = 0; r < size; r++) {
+        if (cols[r] >= 0 && Math.abs(r - g.row) <= 1 && Math.abs(cols[r] - g.col) <= 1) return [];
+      }
+      cols[g.row] = g.col;
+      startRows |= 1 << g.row;
+      startCols |= 1 << g.col;
+      regRemaining[reg]--;
+    }
+  }
+
   const all = (1 << size) - 1;
-  function search(rows: number, usedCols: number, usedRegions: number) {
+  function search(rows: number, usedCols: number) {
     if (solutions.length >= maxSolutions) return;
     if (rows === all) {
       solutions.push(cols.map((col, row) => ({ row, col })));
       return;
     }
     let choices: Coordinate[] | undefined;
-    const byRegion: Coordinate[][] = Array.from({ length: size }, () => []);
+    const byRegion: Coordinate[][] = Array.from({ length: regionCount }, () => []);
     for (let row = 0; row < size; row++) {
       if (rows & (1 << row)) continue;
       const available: Coordinate[] = [];
       for (let col = 0; col < size; col++) {
-        if ((usedCols & (1 << col)) || (usedRegions & (1 << regions[row][col]))) continue;
+        if ((usedCols & (1 << col)) || blockedSet.has(row * size + col)) continue;
+        const reg = regions[row][col];
+        if (reg < 0 || reg >= regionCount || regRemaining[reg] <= 0) continue;
         if (row > 0 && cols[row - 1] >= 0 && Math.abs(cols[row - 1] - col) <= 1) continue;
         if (row + 1 < size && cols[row + 1] >= 0 && Math.abs(cols[row + 1] - col) <= 1) continue;
         const q = { row, col };
         available.push(q);
-        byRegion[regions[row][col]].push(q);
+        byRegion[reg].push(q);
       }
       if (!available.length) return;
       if (!choices || available.length < choices.length) choices = available;
     }
-    for (let reg = 0; reg < size; reg++) {
-      if (usedRegions & (1 << reg)) continue;
-      if (!byRegion[reg].length) return;
-      if (byRegion[reg].length < choices!.length) choices = byRegion[reg];
+    for (let reg = 0; reg < regionCount; reg++) {
+      const remNeeded = regRemaining[reg];
+      if (remNeeded <= 0) continue;
+      if (byRegion[reg].length < remNeeded) return;
+      if (remNeeded === 2 && !hasValidPair(byRegion[reg])) return;
+      if (remNeeded === 1 && byRegion[reg].length < choices!.length) choices = byRegion[reg];
     }
     for (const { row, col } of choices!) {
+      const reg = regions[row][col];
       cols[row] = col;
-      search(rows | (1 << row), usedCols | (1 << col), usedRegions | (1 << regions[row][col]));
+      regRemaining[reg]--;
+      search(rows | (1 << row), usedCols | (1 << col));
+      regRemaining[reg]++;
       cols[row] = -1;
       if (solutions.length >= maxSolutions) break;
     }
   }
-  search(0, 0, 0);
+  search(startRows, startCols);
   return solutions;
 }
 
@@ -97,7 +176,8 @@ export function findConflicts(
   cells: BoardCell[],
   size: number,
   regions: number[][],
-  solution?: Coordinate[]
+  solution?: Coordinate[],
+  doubleRegion?: number
 ): Set<string> {
   const conflicts = new Set<string>();
   const catPositions: Coordinate[] = [];
@@ -109,6 +189,19 @@ export function findConflicts(
   }
 
   // Check pairwise conflicts between placed cats
+  const regCounts = new Map<number, Coordinate[]>();
+  for (const cat of catPositions) {
+    const reg = regions[cat.row][cat.col];
+    const list = regCounts.get(reg) ?? [];
+    list.push(cat);
+    regCounts.set(reg, list);
+  }
+  for (const [reg, list] of regCounts.entries()) {
+    if (list.length > getRegionTarget(reg, doubleRegion)) {
+      for (const c of list) conflicts.add(`${c.row},${c.col}`);
+    }
+  }
+
   for (let i = 0; i < catPositions.length; i++) {
     for (let j = i + 1; j < catPositions.length; j++) {
       const a = catPositions[i];
@@ -116,7 +209,7 @@ export function findConflicts(
 
       const sameRow = a.row === b.row;
       const sameCol = a.col === b.col;
-      const sameRegion = regions[a.row][a.col] === regions[b.row][b.col];
+      const sameRegion = regions[a.row][a.col] === regions[b.row][b.col] && regions[a.row][a.col] !== doubleRegion;
       const touching = Math.abs(a.row - b.row) <= 1 && Math.abs(a.col - b.col) <= 1;
 
       if (sameRow || sameCol || sameRegion || touching) {
@@ -148,37 +241,48 @@ export function getAutoCrossCells(
   placedCol: number,
   size: number,
   regions: number[][],
-  currentCells: BoardCell[]
+  currentCells: BoardCell[],
+  doubleRegion?: number
 ): Coordinate[] {
   const targetRegion = regions[placedRow][placedCol];
-  return currentCells.filter(cell => cell.state === 'empty' &&
+  let existingInReg = 0;
+  for (const cell of currentCells) {
+    if (cell.state === 'cat' && regions[cell.row][cell.col] === targetRegion && !(cell.row === placedRow && cell.col === placedCol)) {
+      existingInReg++;
+    }
+  }
+  const regionFull = existingInReg + 1 >= getRegionTarget(targetRegion, doubleRegion);
+  return currentCells.filter(cell => cell.state === 'empty' && !cell.isBlocked &&
     !(cell.row === placedRow && cell.col === placedCol) &&
-    (cell.row === placedRow || cell.col === placedCol || regions[cell.row][cell.col] === targetRegion ||
+    (cell.row === placedRow || cell.col === placedCol || (regionFull && regions[cell.row][cell.col] === targetRegion) ||
       (Math.abs(cell.row - placedRow) <= 1 && Math.abs(cell.col - placedCol) <= 1)))
     .map(({ row, col }) => ({ row, col }));
 }
 
 /**
- * Returns which rows, cols, and regions are already satisfied (have exactly 1 cat).
+ * Returns which rows, cols, and regions are already satisfied (have their required cats).
  */
 export function getSatisfiedUnits(
   cells: BoardCell[],
   size: number,
-  regions: number[][]
+  regions: number[][],
+  doubleRegion?: number
 ): {
   rows: Set<number>;
   cols: Set<number>;
   regions: Set<number>;
 } {
+  const regionCount = getRegionCount(size, doubleRegion);
   const rowCount = new Array(size).fill(0);
   const colCount = new Array(size).fill(0);
-  const regCount = new Array(size).fill(0);
+  const regCount = new Array(regionCount).fill(0);
 
   for (const cell of cells) {
     if (cell.state === 'cat') {
       rowCount[cell.row]++;
       colCount[cell.col]++;
-      regCount[regions[cell.row][cell.col]]++;
+      const reg = regions[cell.row][cell.col];
+      if (reg >= 0 && reg < regionCount) regCount[reg]++;
     }
   }
 
@@ -189,7 +293,9 @@ export function getSatisfiedUnits(
   for (let i = 0; i < size; i++) {
     if (rowCount[i] === 1) satisfiedRows.add(i);
     if (colCount[i] === 1) satisfiedCols.add(i);
-    if (regCount[i] === 1) satisfiedRegions.add(i);
+  }
+  for (let i = 0; i < regionCount; i++) {
+    if (regCount[i] === getRegionTarget(i, doubleRegion)) satisfiedRegions.add(i);
   }
 
   return {
@@ -243,15 +349,17 @@ function findLineRegionReduction(
   regions: number[][],
   cells: BoardCell[],
   placedCats: Coordinate[],
-  theme: ThemePalette = 'cozy'
+  theme: ThemePalette = 'cozy',
+  doubleRegion?: number
 ): HintResult | null {
+  const regionCount = getRegionCount(size, doubleRegion);
   const validCells = cells.filter(
-    (c) => c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, regions)
+    (c) => !c.isBlocked && c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, regions, doubleRegion)
   );
 
-  // 1. Pointing: In Territory reg, all remaining valid cells lie within a single row or column
-  for (let reg = 0; reg < size; reg++) {
-    if (placedCats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+  // 1. Pointing: In Territory reg (needing 1 cat), all remaining valid cells lie within a single row or column
+  for (let reg = 0; reg < regionCount; reg++) {
+    if (getRegionNeeded(reg, placedCats, regions, doubleRegion) !== 1) continue;
     const regValid = validCells.filter((c) => regions[c.row][c.col] === reg);
     if (regValid.length === 0) continue;
 
@@ -300,14 +408,14 @@ function findLineRegionReduction(
     }
   }
 
-  // 2. Claiming: In Row r or Column c, all remaining valid cells lie within a single Territory
+  // 2. Claiming: In Row r or Column c, all remaining valid cells lie within a single Territory (needing 1 cat)
   for (let r = 0; r < size; r++) {
     if (placedCats.some((cat) => cat.row === r)) continue;
     const rowValid = validCells.filter((c) => c.row === r);
     if (rowValid.length === 0) continue;
 
     const firstReg = regions[r][rowValid[0].col];
-    if (rowValid.every((c) => regions[r][c.col] === firstReg)) {
+    if (getRegionNeeded(firstReg, placedCats, regions, doubleRegion) === 1 && rowValid.every((c) => regions[r][c.col] === firstReg)) {
       const target = validCells.find((c) => regions[c.row][c.col] === firstReg && c.row !== r);
       if (target) {
         return {
@@ -335,7 +443,7 @@ function findLineRegionReduction(
     if (colValid.length === 0) continue;
 
     const firstReg = regions[colValid[0].row][c];
-    if (colValid.every((item) => regions[item.row][c] === firstReg)) {
+    if (getRegionNeeded(firstReg, placedCats, regions, doubleRegion) === 1 && colValid.every((item) => regions[item.row][c] === firstReg)) {
       const target = validCells.find((item) => regions[item.row][item.col] === firstReg && item.col !== c);
       if (target) {
         return {
@@ -372,19 +480,21 @@ function findSubsetParityReduction(
   regions: number[][],
   cells: BoardCell[],
   placedCats: Coordinate[],
-  theme: ThemePalette = 'cozy'
+  theme: ThemePalette = 'cozy',
+  doubleRegion?: number
 ): HintResult | null {
+  const regionCount = getRegionCount(size, doubleRegion);
   const validCells = cells.filter(
-    (c) => c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, regions)
+    (c) => !c.isBlocked && c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, regions, doubleRegion)
   );
 
   const rowHasCat = (r: number) => placedCats.some((c) => c.row === r);
   const colHasCat = (c: number) => placedCats.some((cat) => cat.col === c);
-  const regHasCat = (reg: number) => placedCats.some((c) => regions[c.row][c.col] === reg);
+  const regNeeded = (reg: number) => getRegionNeeded(reg, placedCats, regions, doubleRegion);
 
   const regValidCells = (reg: number) => validCells.filter((c) => regions[c.row][c.col] === reg);
 
-  // 1. Contiguous Row Bands [rStart..rEnd] containing k unplaced territories
+  // 1. Contiguous Row Bands [rStart..rEnd] containing openRows cats worth of unplaced territories
   for (let k = 2; k < size; k++) {
     for (let rStart = 0; rStart <= size - k; rStart++) {
       const rEnd = rStart + k - 1;
@@ -396,15 +506,18 @@ function findSubsetParityReduction(
       if (openRows === 0) continue;
 
       const containedTerritories: number[] = [];
-      for (let reg = 0; reg < size; reg++) {
-        if (regHasCat(reg)) continue;
+      let containedCats = 0;
+      for (let reg = 0; reg < regionCount; reg++) {
+        const needed = regNeeded(reg);
+        if (needed <= 0) continue;
         const vCells = regValidCells(reg);
         if (vCells.length > 0 && vCells.every((c) => c.row >= rStart && c.row <= rEnd)) {
           containedTerritories.push(reg);
+          containedCats += needed;
         }
       }
 
-      if (containedTerritories.length === openRows) {
+      if (containedCats === openRows) {
         const elimCells = validCells.filter(
           (c) => c.row >= rStart && c.row <= rEnd && !containedTerritories.includes(regions[c.row][c.col])
         );
@@ -436,11 +549,13 @@ function findSubsetParityReduction(
             type: 'elimination',
             row: target.row,
             col: target.col,
-            explanation: `${rowDesc} (${openRows} rows) fully contain ${openRows} territories. Squares for ${formatTerritoryTag(targetReg, theme)} in these rows cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`,
+            explanation: containedTerritories.length === openRows
+              ? `${rowDesc} (${openRows} rows) fully contain ${openRows} territories. Squares for ${formatTerritoryTag(targetReg, theme)} in these rows cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`
+              : `${rowDesc} (${openRows} rows) fully contain ${containedTerritories.length} territories needing ${openRows} cats. Squares for ${formatTerritoryTag(targetReg, theme)} in these rows cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`,
             steps: [
               `${rowLongDesc} (${openRows} rows in total) can contain at most ${openRows} cats (1 cat per row).`,
-              `These rows fully contain ${openRows} entire territories: ${containedTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
-              `Because each of these ${openRows} territories requires a cat, they consume all ${openRows} cats available in ${rowLongDesc}.`,
+              `These rows fully contain ${containedTerritories.length === openRows ? `${openRows} entire territories` : `territories needing ${openRows} cats total`}: ${containedTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
+              `Because these territories require ${openRows} cats, they consume all ${openRows} cats available in ${rowLongDesc}.`,
               `Therefore, no other territory (such as ${formatTerritoryTag(targetReg, theme)}) can place a cat in ${rowLongDesc}.`,
             ],
             involvedCells: [
@@ -464,7 +579,7 @@ function findSubsetParityReduction(
     }
   }
 
-  // 2. Contiguous Column Bands [cStart..cEnd] containing k unplaced territories
+  // 2. Contiguous Column Bands [cStart..cEnd] containing openCols cats worth of unplaced territories
   for (let k = 2; k < size; k++) {
     for (let cStart = 0; cStart <= size - k; cStart++) {
       const cEnd = cStart + k - 1;
@@ -476,15 +591,18 @@ function findSubsetParityReduction(
       if (openCols === 0) continue;
 
       const containedTerritories: number[] = [];
-      for (let reg = 0; reg < size; reg++) {
-        if (regHasCat(reg)) continue;
+      let containedCats = 0;
+      for (let reg = 0; reg < regionCount; reg++) {
+        const needed = regNeeded(reg);
+        if (needed <= 0) continue;
         const vCells = regValidCells(reg);
         if (vCells.length > 0 && vCells.every((item) => item.col >= cStart && item.col <= cEnd)) {
           containedTerritories.push(reg);
+          containedCats += needed;
         }
       }
 
-      if (containedTerritories.length === openCols) {
+      if (containedCats === openCols) {
         const elimCells = validCells.filter(
           (item) => item.col >= cStart && item.col <= cEnd && !containedTerritories.includes(regions[item.row][item.col])
         );
@@ -516,11 +634,13 @@ function findSubsetParityReduction(
             type: 'elimination',
             row: target.row,
             col: target.col,
-            explanation: `${colDesc} (${openCols} columns) fully contain ${openCols} territories. Squares for ${formatTerritoryTag(targetReg, theme)} in these columns cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`,
+            explanation: containedTerritories.length === openCols
+              ? `${colDesc} (${openCols} columns) fully contain ${openCols} territories. Squares for ${formatTerritoryTag(targetReg, theme)} in these columns cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`
+              : `${colDesc} (${openCols} columns) fully contain ${containedTerritories.length} territories needing ${openCols} cats. Squares for ${formatTerritoryTag(targetReg, theme)} in these columns cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`,
             steps: [
               `${colLongDesc} (${openCols} columns in total) can contain at most ${openCols} cats (1 cat per column).`,
-              `These columns fully contain ${openCols} entire territories: ${containedTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
-              `Because each of these ${openCols} territories requires a cat, they consume all ${openCols} cats available in ${colLongDesc}.`,
+              `These columns fully contain ${containedTerritories.length === openCols ? `${openCols} entire territories` : `territories needing ${openCols} cats total`}: ${containedTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
+              `Because these territories require ${openCols} cats, they consume all ${openCols} cats available in ${colLongDesc}.`,
               `Therefore, no other territory (such as ${formatTerritoryTag(targetReg, theme)}) can place a cat in ${colLongDesc}.`,
             ],
             involvedCells: [
@@ -544,7 +664,7 @@ function findSubsetParityReduction(
     }
   }
 
-  // 3. Covered Row Bands: when all open cells in [rStart..rEnd] belong to exactly openRows territories
+  // 3. Covered Row Bands: when all open cells in [rStart..rEnd] belong to territories needing exactly openRows cats
   for (let k = 2; k < size; k++) {
     for (let rStart = 0; rStart <= size - k; rStart++) {
       const rEnd = rStart + k - 1;
@@ -559,7 +679,8 @@ function findSubsetParityReduction(
       if (bandCells.length === 0) continue;
 
       const coveringTerritories = Array.from(new Set(bandCells.map((c) => regions[c.row][c.col])));
-      if (coveringTerritories.length === openRows && coveringTerritories.every((t) => !regHasCat(t))) {
+      const coveredCats = coveringTerritories.reduce((sum, t) => sum + regNeeded(t), 0);
+      if (coveredCats === openRows && coveringTerritories.every((t) => regNeeded(t) > 0)) {
         const elimCells = validCells.filter(
           (c) => (c.row < rStart || c.row > rEnd) && coveringTerritories.includes(regions[c.row][c.col])
         );
@@ -574,10 +695,10 @@ function findSubsetParityReduction(
             type: 'elimination',
             row: target.row,
             col: target.col,
-            explanation: `${rowDesc} only contain squares from ${openRows} territories. Mark ${cellName(target.row, target.col)} in ${formatTerritoryTag(targetReg, theme)} outside these rows with an ❌.`,
+            explanation: `${rowDesc} only contain squares from ${coveringTerritories.length} territories needing ${openRows} cats. Mark ${cellName(target.row, target.col)} in ${formatTerritoryTag(targetReg, theme)} outside these rows with an ❌.`,
             steps: [
               `${rowLongDesc} (${openRows} rows) only contain squares from ${coveringTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
-              `Because these ${openRows} rows require ${openRows} cats, each of those territories must place its cat within ${rowLongDesc}.`,
+              `Because these ${openRows} rows require ${openRows} cats, those territories must place all ${openRows} of their cats within ${rowLongDesc}.`,
               `Therefore, squares for ${formatTerritoryTag(targetReg, theme)} outside ${rowLongDesc} cannot contain a cat.`,
             ],
             involvedCells: [
@@ -590,7 +711,7 @@ function findSubsetParityReduction(
     }
   }
 
-  // 4. Covered Column Bands: when all open cells in [cStart..cEnd] belong to exactly openCols territories
+  // 4. Covered Column Bands: when all open cells in [cStart..cEnd] belong to territories needing exactly openCols cats
   for (let k = 2; k < size; k++) {
     for (let cStart = 0; cStart <= size - k; cStart++) {
       const cEnd = cStart + k - 1;
@@ -605,7 +726,8 @@ function findSubsetParityReduction(
       if (bandCells.length === 0) continue;
 
       const coveringTerritories = Array.from(new Set(bandCells.map((item) => regions[item.row][item.col])));
-      if (coveringTerritories.length === openCols && coveringTerritories.every((t) => !regHasCat(t))) {
+      const coveredCats = coveringTerritories.reduce((sum, t) => sum + regNeeded(t), 0);
+      if (coveredCats === openCols && coveringTerritories.every((t) => regNeeded(t) > 0)) {
         const elimCells = validCells.filter(
           (item) => (item.col < cStart || item.col > cEnd) && coveringTerritories.includes(regions[item.row][item.col])
         );
@@ -620,10 +742,10 @@ function findSubsetParityReduction(
             type: 'elimination',
             row: target.row,
             col: target.col,
-            explanation: `${colDesc} only contain squares from ${openCols} territories. Mark ${cellName(target.row, target.col)} in ${formatTerritoryTag(targetReg, theme)} outside these columns with an ❌.`,
+            explanation: `${colDesc} only contain squares from ${coveringTerritories.length} territories needing ${openCols} cats. Mark ${cellName(target.row, target.col)} in ${formatTerritoryTag(targetReg, theme)} outside these columns with an ❌.`,
             steps: [
               `${colLongDesc} (${openCols} columns) only contain squares from ${coveringTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
-              `Because these ${openCols} columns require ${openCols} cats, each of those territories must place its cat within ${colLongDesc}.`,
+              `Because these ${openCols} columns require ${openCols} cats, those territories must place all ${openCols} of their cats within ${colLongDesc}.`,
               `Therefore, squares for ${formatTerritoryTag(targetReg, theme)} outside ${colLongDesc} cannot contain a cat.`,
             ],
             involvedCells: [
@@ -648,7 +770,8 @@ function findImmediateContradictionReason(
   regions: number[][],
   remCells: BoardCell[],
   hypotheticalCats: Coordinate[],
-  theme: ThemePalette
+  theme: ThemePalette,
+  doubleRegion?: number
 ): {
   kind: 'starved' | 'shared_unit';
   summary: string;
@@ -656,6 +779,7 @@ function findImmediateContradictionReason(
   targetUnitDesc: string;
   involved: BoardCell[];
 } | null {
+  const regionCount = getRegionCount(size, doubleRegion);
   // 1. Starved row
   for (let r = 0; r < size; r++) {
     if (hypotheticalCats.some((cat) => cat.row === r)) continue;
@@ -685,21 +809,26 @@ function findImmediateContradictionReason(
     }
   }
   // 3. Starved territory
-  for (let reg = 0; reg < size; reg++) {
-    if (hypotheticalCats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+  for (let reg = 0; reg < regionCount; reg++) {
+    const needed = getRegionNeeded(reg, hypotheticalCats, regions, doubleRegion);
+    if (needed <= 0) continue;
     const tRem = remCells.filter((item) => regions[item.row][item.col] === reg);
-    if (tRem.length === 0) {
+    if (tRem.length < needed || (needed === 2 && !hasValidPair(tRem))) {
       return {
         kind: 'starved',
-        summary: `leaves ${formatTerritoryTag(reg, theme)} with no valid squares`,
-        detail: `blocks all other ${formatTerritoryTag(reg, theme)} possibilities`,
+        summary: needed === 2
+          ? `leaves ${formatTerritoryTag(reg, theme)} without 2 valid non-touching squares`
+          : `leaves ${formatTerritoryTag(reg, theme)} with no valid squares`,
+        detail: needed === 2
+          ? `prevents ${formatTerritoryTag(reg, theme)} from holding 2 cats`
+          : `blocks all other ${formatTerritoryTag(reg, theme)} possibilities`,
         targetUnitDesc: formatTerritoryTag(reg, theme),
         involved: [],
       };
     }
   }
 
-  // 4. Two rows forced into same territory (Pattern a)
+  // 4. Two rows forced into same territory (or more rows than cats needed)
   const rowsByReg = new Map<number, { row: number; cells: BoardCell[] }[]>();
   for (let r = 0; r < size; r++) {
     if (hypotheticalCats.some((cat) => cat.row === r)) continue;
@@ -712,7 +841,8 @@ function findImmediateContradictionReason(
     }
   }
   for (const [sharedReg, entries] of rowsByReg.entries()) {
-    if (entries.length >= 2) {
+    const sharedNeeded = getRegionNeeded(sharedReg, hypotheticalCats, regions, doubleRegion);
+    if (entries.length > sharedNeeded && entries.length >= 2) {
       const [a, b] = entries;
       const aCoords = a.cells.map((c) => shortCoord(c.row, c.col)).join(', ');
       const bCoords = b.cells.map((c) => shortCoord(c.row, c.col)).join(', ');
@@ -726,7 +856,7 @@ function findImmediateContradictionReason(
     }
   }
 
-  // 5. Two columns forced into same territory
+  // 5. Two columns forced into same territory (or more cols than cats needed)
   const colsByReg = new Map<number, { col: number; cells: BoardCell[] }[]>();
   for (let c = 0; c < size; c++) {
     if (hypotheticalCats.some((cat) => cat.col === c)) continue;
@@ -739,7 +869,8 @@ function findImmediateContradictionReason(
     }
   }
   for (const [sharedReg, entries] of colsByReg.entries()) {
-    if (entries.length >= 2) {
+    const sharedNeeded = getRegionNeeded(sharedReg, hypotheticalCats, regions, doubleRegion);
+    if (entries.length > sharedNeeded && entries.length >= 2) {
       const [a, b] = entries;
       const aCoords = a.cells.map((c) => shortCoord(c.row, c.col)).join(', ');
       const bCoords = b.cells.map((c) => shortCoord(c.row, c.col)).join(', ');
@@ -756,9 +887,10 @@ function findImmediateContradictionReason(
   // 6. Two territories forced into same row or column
   const regsByRow = new Map<number, { reg: number; cells: BoardCell[] }[]>();
   const regsByCol = new Map<number, { reg: number; cells: BoardCell[] }[]>();
-  for (let reg = 0; reg < size; reg++) {
-    if (hypotheticalCats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+  for (let reg = 0; reg < regionCount; reg++) {
+    if (getRegionNeeded(reg, hypotheticalCats, regions, doubleRegion) !== 1) continue;
     const tRem = remCells.filter((item) => regions[item.row][item.col] === reg);
+    if (tRem.length === 0) continue;
     const r0 = tRem[0].row;
     if (tRem.every((item) => item.row === r0)) {
       const list = regsByRow.get(r0) || [];
@@ -811,19 +943,21 @@ function evaluateCellContradiction(
   validEmpty: BoardCell[],
   placedCats: Coordinate[],
   cell: BoardCell,
-  theme: ThemePalette = 'cozy'
+  theme: ThemePalette = 'cozy',
+  doubleRegion?: number
 ): { score: number; hint: HintResult } | null {
+  const regionCount = getRegionCount(size, doubleRegion);
   const hypotheticalCats = [...placedCats, { row: cell.row, col: cell.col }];
   const cellReg = regions[cell.row][cell.col];
   const sc = shortCoord(cell.row, cell.col);
 
-  // Tier 1 (score 10): 1-Step Direct Unit Starvation (Row, Column, or Territory has 0 valid spots left)
+  // Tier 1 (score 10): 1-Step Direct Unit Starvation (Row, Column, or Territory has too few valid spots left)
   for (let r = 0; r < size; r++) {
     if (hypotheticalCats.some((cat) => cat.row === r)) continue;
-    const remaining = validEmpty.filter((c) => c.row === r && isValidPlacement(c.row, c.col, hypotheticalCats, regions));
+    const remaining = validEmpty.filter((c) => c.row === r && isValidPlacement(c.row, c.col, hypotheticalCats, regions, doubleRegion));
     if (remaining.length === 0) {
       const wiped = validEmpty.filter(
-        (c) => c.row === r && !isValidPlacement(c.row, c.col, [{ row: cell.row, col: cell.col }], regions)
+        (c) => c.row === r && !isValidPlacement(c.row, c.col, [{ row: cell.row, col: cell.col }], regions, doubleRegion)
       );
       return {
         score: 10,
@@ -848,10 +982,10 @@ function evaluateCellContradiction(
 
   for (let c = 0; c < size; c++) {
     if (hypotheticalCats.some((cat) => cat.col === c)) continue;
-    const remaining = validEmpty.filter((item) => item.col === c && isValidPlacement(item.row, item.col, hypotheticalCats, regions));
+    const remaining = validEmpty.filter((item) => item.col === c && isValidPlacement(item.row, item.col, hypotheticalCats, regions, doubleRegion));
     if (remaining.length === 0) {
       const wiped = validEmpty.filter(
-        (item) => item.col === c && !isValidPlacement(item.row, item.col, [{ row: cell.row, col: cell.col }], regions)
+        (item) => item.col === c && !isValidPlacement(item.row, item.col, [{ row: cell.row, col: cell.col }], regions, doubleRegion)
       );
       return {
         score: 10,
@@ -874,14 +1008,15 @@ function evaluateCellContradiction(
     }
   }
 
-  for (let reg = 0; reg < size; reg++) {
-    if (hypotheticalCats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+  for (let reg = 0; reg < regionCount; reg++) {
+    const needed = getRegionNeeded(reg, hypotheticalCats, regions, doubleRegion);
+    if (needed <= 0) continue;
     const remaining = validEmpty.filter(
-      (item) => regions[item.row][item.col] === reg && isValidPlacement(item.row, item.col, hypotheticalCats, regions)
+      (item) => regions[item.row][item.col] === reg && isValidPlacement(item.row, item.col, hypotheticalCats, regions, doubleRegion)
     );
-    if (remaining.length === 0) {
+    if (remaining.length < needed || (needed === 2 && !hasValidPair(remaining))) {
       const wiped = validEmpty.filter(
-        (item) => regions[item.row][item.col] === reg && !isValidPlacement(item.row, item.col, [{ row: cell.row, col: cell.col }], regions)
+        (item) => regions[item.row][item.col] === reg && !isValidPlacement(item.row, item.col, [{ row: cell.row, col: cell.col }], regions, doubleRegion)
       );
       return {
         score: 10,
@@ -889,11 +1024,13 @@ function evaluateCellContradiction(
           type: 'elimination',
           row: cell.row,
           col: cell.col,
-          explanation: `Placing a cat at ${cellName(cell.row, cell.col)} (${sc}) eliminates all valid spots in ${formatTerritoryTag(reg, theme)}! Mark this square with an ❌.`,
+          explanation: needed === 2
+            ? `Placing a cat at ${cellName(cell.row, cell.col)} (${sc}) leaves ${formatTerritoryTag(reg, theme)} without 2 non-touching spots! Mark this square with an ❌.`
+            : `Placing a cat at ${cellName(cell.row, cell.col)} (${sc}) eliminates all valid spots in ${formatTerritoryTag(reg, theme)}! Mark this square with an ❌.`,
           steps: [
             `Suppose a cat is placed at ${cellName(cell.row, cell.col)} (${sc}).`,
-            `That cat eliminates all remaining open spots in ${formatTerritoryTag(reg, theme)}.`,
-            `Every territory must contain exactly one cat, so leaving ${formatTerritoryTag(reg, theme)} with 0 valid squares is impossible.`,
+            `That cat leaves ${formatTerritoryTag(reg, theme)} unable to place ${needed === 2 ? 'its 2 non-touching cats' : 'a cat'}.`,
+            `Every territory must contain its required cat${needed === 2 ? 's' : ''}, so this placement is impossible.`,
           ],
           involvedCells: [
             { row: cell.row, col: cell.col, fadedState: 'mark', highlight: true, reason: 'forced_empty' },
@@ -904,10 +1041,10 @@ function evaluateCellContradiction(
     }
   }
 
-  const remAfterCell = validEmpty.filter((c) => isValidPlacement(c.row, c.col, hypotheticalCats, regions));
+  const remAfterCell = validEmpty.filter((c) => isValidPlacement(c.row, c.col, hypotheticalCats, regions, doubleRegion));
 
-  // Tier 2 (score 20): 1-Step Shared-Unit Conflict (Pattern a: e.g. placing a cat on R2C2 only allows a cat in Blue territory for both Row 1 and Row 3)
-  const immShared = findImmediateContradictionReason(size, regions, remAfterCell, hypotheticalCats, theme);
+  // Tier 2 (score 20): 1-Step Shared-Unit Conflict
+  const immShared = findImmediateContradictionReason(size, regions, remAfterCell, hypotheticalCats, theme, doubleRegion);
   if (immShared) {
     return {
       score: 20,
@@ -919,7 +1056,7 @@ function evaluateCellContradiction(
         steps: [
           `Suppose a cat is placed on ${sc} (${cellName(cell.row, cell.col)}) of ${formatTerritoryTag(cellReg, theme)}.`,
           `This ${immShared.summary}.`,
-          `Because a single unit can only contain one cat, ${immShared.targetUnitDesc} cannot both be satisfied.`,
+          `Because units have fixed cat limits, ${immShared.targetUnitDesc} cannot all be satisfied.`,
         ],
         involvedCells: [
           { row: cell.row, col: cell.col, fadedState: 'mark', highlight: true, reason: 'forced_empty' },
@@ -931,8 +1068,8 @@ function evaluateCellContradiction(
 
   // Tier 3 (score 30): 1-Step Forced Single in any Territory, Row, or Column that causes an immediate contradiction
   const singleUnits: { unitDesc: string; forced: BoardCell }[] = [];
-  for (let reg = 0; reg < size; reg++) {
-    if (hypotheticalCats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+  for (let reg = 0; reg < regionCount; reg++) {
+    if (getRegionNeeded(reg, hypotheticalCats, regions, doubleRegion) !== 1) continue;
     const cand = remAfterCell.filter((item) => regions[item.row][item.col] === reg);
     if (cand.length === 1) singleUnits.push({ unitDesc: formatTerritoryTag(reg, theme), forced: cand[0] });
   }
@@ -949,8 +1086,8 @@ function evaluateCellContradiction(
 
   for (const { unitDesc, forced } of singleUnits) {
     const nextCats = [...hypotheticalCats, { row: forced.row, col: forced.col }];
-    const nextRem = remAfterCell.filter((item) => isValidPlacement(item.row, item.col, nextCats, regions));
-    const imm = findImmediateContradictionReason(size, regions, nextRem, nextCats, theme);
+    const nextRem = remAfterCell.filter((item) => isValidPlacement(item.row, item.col, nextCats, regions, doubleRegion));
+    const imm = findImmediateContradictionReason(size, regions, nextRem, nextCats, theme, doubleRegion);
     if (imm) {
       const fsc = shortCoord(forced.row, forced.col);
       return {
@@ -975,10 +1112,10 @@ function evaluateCellContradiction(
     }
   }
 
-  // Tier 4 (score 40): Multi-Option Branching in a Territory, Row, or Column (Pattern b: e.g. placing a cat on R1C7, R1C8, or R1C9 in Blue only allows Coral Red in Row 2 or Row 3, and both options block all other Row 3 or Row 2 possibilities)
+  // Tier 4 (score 40): Multi-Option Branching in a Territory, Row, or Column
   const branchUnits: { unitDesc: string; options: BoardCell[] }[] = [];
-  for (let reg = 0; reg < size; reg++) {
-    if (hypotheticalCats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+  for (let reg = 0; reg < regionCount; reg++) {
+    if (getRegionNeeded(reg, hypotheticalCats, regions, doubleRegion) !== 1) continue;
     const cand = remAfterCell.filter((item) => regions[item.row][item.col] === reg);
     if (cand.length >= 2 && cand.length <= 3) branchUnits.push({ unitDesc: formatTerritoryTag(reg, theme), options: cand });
   }
@@ -1001,8 +1138,8 @@ function evaluateCellContradiction(
 
     for (const opt of options) {
       const nextCats = [...hypotheticalCats, { row: opt.row, col: opt.col }];
-      const nextRem = remAfterCell.filter((item) => isValidPlacement(item.row, item.col, nextCats, regions));
-      const imm = findImmediateContradictionReason(size, regions, nextRem, nextCats, theme);
+      const nextRem = remAfterCell.filter((item) => isValidPlacement(item.row, item.col, nextCats, regions, doubleRegion));
+      const imm = findImmediateContradictionReason(size, regions, nextRem, nextCats, theme, doubleRegion);
       if (!imm) {
         allFail = false;
         break;
@@ -1015,7 +1152,6 @@ function evaluateCellContradiction(
     }
 
     if (allFail) {
-      // Check if sibling empty cells in the same row + territory share this exact deduction
       const siblings = validEmpty.filter(
         (s) => s.row === cell.row && regions[s.row][s.col] === cellReg
       );
@@ -1075,8 +1211,8 @@ function evaluateCellContradiction(
   ];
 
   for (let depth = 0; depth < size; depth++) {
-    const rem = validEmpty.filter((c) => isValidPlacement(c.row, c.col, cats, regions));
-    const immediate = findImmediateContradictionReason(size, regions, rem, cats, theme);
+    const rem = validEmpty.filter((c) => isValidPlacement(c.row, c.col, cats, regions, doubleRegion));
+    const immediate = findImmediateContradictionReason(size, regions, rem, cats, theme, doubleRegion);
     if (immediate) {
       for (const inv of immediate.involved) {
         if (!chainInvolved.some((x) => x.row === inv.row && x.col === inv.col)) {
@@ -1100,13 +1236,14 @@ function evaluateCellContradiction(
       };
     }
 
-    // Find next forced single in any territory, row, or column
-    let forced: { cell: BoardCell; unitDesc: string } | null = null;
-    for (let reg = 0; reg < size; reg++) {
-      if (cats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+    // Find next forced single (or twin pair) in any territory, row, or column
+    let forced: { cells: BoardCell[]; unitDesc: string } | null = null;
+    for (let reg = 0; reg < regionCount; reg++) {
+      const needed = getRegionNeeded(reg, cats, regions, doubleRegion);
+      if (needed <= 0) continue;
       const tRem = rem.filter((c) => regions[c.row][c.col] === reg);
-      if (tRem.length === 1) {
-        forced = { cell: tRem[0], unitDesc: formatTerritoryTag(reg, theme) };
+      if (tRem.length === needed && (needed === 1 || hasValidPair(tRem))) {
+        forced = { cells: tRem, unitDesc: formatTerritoryTag(reg, theme) };
         break;
       }
     }
@@ -1115,7 +1252,7 @@ function evaluateCellContradiction(
         if (cats.some((cat) => cat.row === r)) continue;
         const rRem = rem.filter((c) => c.row === r);
         if (rRem.length === 1) {
-          forced = { cell: rRem[0], unitDesc: `Row ${r + 1}` };
+          forced = { cells: [rRem[0]], unitDesc: `Row ${r + 1}` };
           break;
         }
       }
@@ -1125,22 +1262,28 @@ function evaluateCellContradiction(
         if (cats.some((cat) => cat.col === c)) continue;
         const cRem = rem.filter((item) => item.col === c);
         if (cRem.length === 1) {
-          forced = { cell: cRem[0], unitDesc: `Column ${c + 1}` };
+          forced = { cells: [cRem[0]], unitDesc: `Column ${c + 1}` };
           break;
         }
       }
     }
 
     if (forced) {
-      cats.push({ row: forced.cell.row, col: forced.cell.col });
-      chainSteps.push(`In ${forced.unitDesc}, this leaves only ${shortCoord(forced.cell.row, forced.cell.col)} open, forcing a cat there.`);
-      chainInvolved.push({ row: forced.cell.row, col: forced.cell.col, highlight: true, reason: 'caused_by' });
+      for (const fc of forced.cells) {
+        cats.push({ row: fc.row, col: fc.col });
+        chainInvolved.push({ row: fc.row, col: fc.col, highlight: true, reason: 'caused_by' });
+      }
+      if (forced.cells.length === 2) {
+        chainSteps.push(`In ${forced.unitDesc}, only ${shortCoord(forced.cells[0].row, forced.cells[0].col)} and ${shortCoord(forced.cells[1].row, forced.cells[1].col)} remain open, forcing both cats there.`);
+      } else {
+        chainSteps.push(`In ${forced.unitDesc}, this leaves only ${shortCoord(forced.cells[0].row, forced.cells[0].col)} open, forcing a cat there.`);
+      }
       continue;
     }
 
     // Check 2-3 option branching after the chain
-    for (let reg = 0; reg < size; reg++) {
-      if (cats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+    for (let reg = 0; reg < regionCount; reg++) {
+      if (getRegionNeeded(reg, cats, regions, doubleRegion) !== 1) continue;
       const tRem = rem.filter((c) => regions[c.row][c.col] === reg);
       if (tRem.length >= 2 && tRem.length <= 3) {
         const optionReasons: string[] = [];
@@ -1148,8 +1291,8 @@ function evaluateCellContradiction(
         let allFail = true;
         for (const opt of tRem) {
           const nextCats = [...cats, { row: opt.row, col: opt.col }];
-          const nextRem = rem.filter((c) => isValidPlacement(c.row, c.col, nextCats, regions));
-          const imm = findImmediateContradictionReason(size, regions, nextRem, nextCats, theme);
+          const nextRem = rem.filter((c) => isValidPlacement(c.row, c.col, nextCats, regions, doubleRegion));
+          const imm = findImmediateContradictionReason(size, regions, nextRem, nextCats, theme, doubleRegion);
           if (!imm) {
             allFail = false;
             break;
@@ -1199,10 +1342,12 @@ export function explainCellContradiction(
   theme: ThemePalette = 'cozy'
 ): HintResult | null {
   const placedCats = cells.filter((c) => c.state === 'cat');
-  const validEmpty = cells.filter((c) => c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, puzzle.regions));
+  const validEmpty = cells.filter(
+    (c) => !c.isBlocked && c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, puzzle.regions, puzzle.doubleRegion)
+  );
   const target = validEmpty.find((c) => c.row === row && c.col === col);
   if (!target) return null;
-  const res = evaluateCellContradiction(puzzle.size, puzzle.regions, cells, validEmpty, placedCats, target, theme);
+  const res = evaluateCellContradiction(puzzle.size, puzzle.regions, cells, validEmpty, placedCats, target, theme, puzzle.doubleRegion);
   return res ? res.hint : null;
 }
 
@@ -1218,14 +1363,17 @@ function findLookaheadContradiction(
   cells: BoardCell[],
   placedCats: Coordinate[],
   solutionSet: Set<string>,
-  theme: ThemePalette = 'cozy'
+  theme: ThemePalette = 'cozy',
+  doubleRegion?: number
 ): HintResult | null {
-  const validEmpty = cells.filter((c) => c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, regions));
+  const validEmpty = cells.filter(
+    (c) => !c.isBlocked && c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, regions, doubleRegion)
+  );
   const emptyNonSol = validEmpty.filter((c) => !solutionSet.has(`${c.row},${c.col}`));
 
   let best: { score: number; hint: HintResult } | null = null;
   for (const cell of emptyNonSol) {
-    const evaluated = evaluateCellContradiction(size, regions, cells, validEmpty, placedCats, cell, theme);
+    const evaluated = evaluateCellContradiction(size, regions, cells, validEmpty, placedCats, cell, theme, doubleRegion);
     if (evaluated && (!best || evaluated.score < best.score)) {
       best = evaluated;
       if (best.score === 10) break; // Fastest possible 1-step direct starvation
@@ -1248,6 +1396,8 @@ export function generateHint(
 ): HintResult | null {
   const size = puzzle.size;
   const regions = puzzle.regions;
+  const doubleRegion = puzzle.doubleRegion;
+  const regionCount = getRegionCount(size, doubleRegion);
   const solutions = puzzle.solution ? [puzzle.solution] : solvePuzzle(puzzle, 1);
 
   if (solutions.length === 0) return null;
@@ -1260,7 +1410,7 @@ export function generateHint(
     if (cell.state === 'cat' && !solutionSet.has(`${cell.row},${cell.col}`)) {
       // 1A. Check for direct conflict with another placed cat
       const conflictingCat = placedCats.find(
-        (c) => !(c.row === cell.row && c.col === cell.col) && !isValidPlacement(cell.row, cell.col, [c], regions)
+        (c) => !(c.row === cell.row && c.col === cell.col) && !isValidPlacement(cell.row, cell.col, [c], regions, doubleRegion)
       );
       if (conflictingCat) {
         const relation = describeCatConflict(cell, conflictingCat, regions, theme);
@@ -1271,7 +1421,7 @@ export function generateHint(
           explanation: `The cat in ${cellName(cell.row, cell.col)} doesn't belong here! It conflicts with the cat in ${cellName(conflictingCat.row, conflictingCat.col)} (${relation}). Remove it to clear the contradiction. 😿`,
           steps: [
             `The cat at ${cellName(cell.row, cell.col)} conflicts with the cat at ${cellName(conflictingCat.row, conflictingCat.col)} (${relation}).`,
-            `Cats cannot share the same row, column, or territory, nor touch even diagonally.`,
+            `Cats cannot share the same row, column, or single-cat territory, nor touch even diagonally.`,
           ],
           involvedCells: [
             { row: cell.row, col: cell.col, highlight: true, reason: 'conflict' },
@@ -1280,15 +1430,34 @@ export function generateHint(
         };
       }
 
+      const cellReg = regions[cell.row][cell.col];
+      const sameRegCats = placedCats.filter((c) => regions[c.row][c.col] === cellReg && !(c.row === cell.row && c.col === cell.col));
+      if (sameRegCats.length >= getRegionTarget(cellReg, doubleRegion)) {
+        return {
+          type: 'elimination',
+          row: cell.row,
+          col: cell.col,
+          explanation: `The cat in ${cellName(cell.row, cell.col)} puts too many cats in ${formatTerritoryTag(cellReg, theme)}! Remove it to clear the contradiction. 😿`,
+          steps: [
+            `${formatTerritoryTag(cellReg, theme)} can only hold ${getRegionTarget(cellReg, doubleRegion)} cat${getRegionTarget(cellReg, doubleRegion) === 2 ? 's' : ''}.`,
+            `Remove the extra cat at ${cellName(cell.row, cell.col)}.`,
+          ],
+          involvedCells: [
+            { row: cell.row, col: cell.col, highlight: true, reason: 'conflict' },
+            ...sameRegCats.map((c) => ({ row: c.row, col: c.col, highlight: true, reason: 'conflict' as const })),
+          ],
+        };
+      }
+
       // 1B. Check if this cat starves another row, column, or region
       for (let r = 0; r < size; r++) {
         if (placedCats.some((c) => c.row === r)) continue;
         const remaining = cells.filter(
-          (c) => c.row === r && c.state !== 'mark' && isValidPlacement(c.row, c.col, placedCats, regions)
+          (c) => !c.isBlocked && c.row === r && c.state !== 'mark' && isValidPlacement(c.row, c.col, placedCats, regions, doubleRegion)
         );
         if (remaining.length === 0) {
           const wiped = cells.filter(
-            (c) => c.row === r && c.state === 'empty' && !isValidPlacement(c.row, c.col, [cell], regions)
+            (c) => !c.isBlocked && c.row === r && c.state === 'empty' && !isValidPlacement(c.row, c.col, [cell], regions, doubleRegion)
           );
           return {
             type: 'elimination',
@@ -1310,11 +1479,11 @@ export function generateHint(
       for (let c = 0; c < size; c++) {
         if (placedCats.some((cat) => cat.col === c)) continue;
         const remaining = cells.filter(
-          (item) => item.col === c && item.state !== 'mark' && isValidPlacement(item.row, item.col, placedCats, regions)
+          (item) => !item.isBlocked && item.col === c && item.state !== 'mark' && isValidPlacement(item.row, item.col, placedCats, regions, doubleRegion)
         );
         if (remaining.length === 0) {
           const wiped = cells.filter(
-            (item) => item.col === c && item.state === 'empty' && !isValidPlacement(item.row, item.col, [cell], regions)
+            (item) => !item.isBlocked && item.col === c && item.state === 'empty' && !isValidPlacement(item.row, item.col, [cell], regions, doubleRegion)
           );
           return {
             type: 'elimination',
@@ -1333,23 +1502,24 @@ export function generateHint(
         }
       }
 
-      for (let reg = 0; reg < size; reg++) {
-        if (placedCats.some((cat) => regions[cat.row][cat.col] === reg)) continue;
+      for (let reg = 0; reg < regionCount; reg++) {
+        const needed = getRegionNeeded(reg, placedCats, regions, doubleRegion);
+        if (needed <= 0) continue;
         const remaining = cells.filter(
-          (item) => regions[item.row][item.col] === reg && item.state !== 'mark' && isValidPlacement(item.row, item.col, placedCats, regions)
+          (item) => !item.isBlocked && regions[item.row][item.col] === reg && item.state !== 'mark' && isValidPlacement(item.row, item.col, placedCats, regions, doubleRegion)
         );
-        if (remaining.length === 0) {
+        if (remaining.length < needed || (needed === 2 && !hasValidPair(remaining))) {
           const wiped = cells.filter(
-            (item) => regions[item.row][item.col] === reg && item.state === 'empty' && !isValidPlacement(item.row, item.col, [cell], regions)
+            (item) => !item.isBlocked && regions[item.row][item.col] === reg && item.state === 'empty' && !isValidPlacement(item.row, item.col, [cell], regions, doubleRegion)
           );
           return {
             type: 'elimination',
             row: cell.row,
             col: cell.col,
-            explanation: `The cat in ${cellName(cell.row, cell.col)} doesn't belong here! It eliminates all open squares in ${formatTerritoryTag(reg, theme)}. Remove it to clear the contradiction. 😿`,
+            explanation: `The cat in ${cellName(cell.row, cell.col)} doesn't belong here! It leaves ${formatTerritoryTag(reg, theme)} without enough valid squares. Remove it to clear the contradiction. 😿`,
             steps: [
-              `The cat placed at ${cellName(cell.row, cell.col)} eliminates all open squares in ${formatTerritoryTag(reg, theme)}.`,
-              `${formatTerritoryTag(reg, theme)} must contain exactly one cat, but now has 0 valid squares available.`,
+              `The cat placed at ${cellName(cell.row, cell.col)} eliminates key open squares in ${formatTerritoryTag(reg, theme)}.`,
+              `${formatTerritoryTag(reg, theme)} needs ${needed} cat${needed === 2 ? 's' : ''}, but can no longer fit ${needed === 2 ? '2 non-touching cats' : 'one'}.`,
             ],
             involvedCells: [
               { row: cell.row, col: cell.col, highlight: true, reason: 'conflict' },
@@ -1381,10 +1551,10 @@ export function generateHint(
   // 2. SECOND: Check if the player accidentally marked a TRUE CAT spot with an 'X'!
   for (const sol of solution) {
     const cell = cells.find((c) => c.row === sol.row && c.col === sol.col);
-    if (cell && cell.state === 'mark') {
+    if (cell && !cell.isBlocked && cell.state === 'mark') {
       const reg = regions[sol.row][sol.col];
       const otherRegCells = cells.filter(
-        (c) => regions[c.row][c.col] === reg && !(c.row === sol.row && c.col === sol.col)
+        (c) => !c.isBlocked && regions[c.row][c.col] === reg && !(c.row === sol.row && c.col === sol.col)
       );
       return {
         type: 'placement',
@@ -1411,33 +1581,53 @@ export function generateHint(
 
   // 3. Direct rule eliminations on empty cells before consulting answer
   for (const cell of cells) {
-    if (cell.state !== 'empty') continue;
-    const blocker = placedCats.find((cat) => !isValidPlacement(cell.row, cell.col, [cat], regions));
-    if (blocker) {
-      const relation = describeCatConflict(cell, blocker, regions, theme);
-      return {
-        type: 'elimination',
-        row: cell.row,
-        col: cell.col,
-        explanation: `A cat here would conflict (${relation}) with the cat at ${cellName(blocker.row, blocker.col)}. Mark this square with an ❌.`,
-        steps: [
-          `A cat is already placed at ${cellName(blocker.row, blocker.col)}.`,
-          `Rules state cats cannot share the same row, column, territory, or touch (${relation}).`,
-        ],
-        involvedCells: [
-          { row: cell.row, col: cell.col, fadedState: 'mark', highlight: true, reason: 'forced_empty' },
-          { row: blocker.row, col: blocker.col, highlight: true, reason: 'conflict' },
-        ],
-      };
+    if (cell.state !== 'empty' || cell.isBlocked) continue;
+    if (!isValidPlacement(cell.row, cell.col, placedCats, regions, doubleRegion)) {
+      const blocker = placedCats.find((cat) => !isValidPlacement(cell.row, cell.col, [cat], regions, doubleRegion));
+      if (blocker) {
+        const relation = describeCatConflict(cell, blocker, regions, theme);
+        return {
+          type: 'elimination',
+          row: cell.row,
+          col: cell.col,
+          explanation: `A cat here would conflict (${relation}) with the cat at ${cellName(blocker.row, blocker.col)}. Mark this square with an ❌.`,
+          steps: [
+            `A cat is already placed at ${cellName(blocker.row, blocker.col)}.`,
+            `Rules state cats cannot share the same row, column, single-cat territory, or touch (${relation}).`,
+          ],
+          involvedCells: [
+            { row: cell.row, col: cell.col, fadedState: 'mark', highlight: true, reason: 'forced_empty' },
+            { row: blocker.row, col: blocker.col, highlight: true, reason: 'conflict' },
+          ],
+        };
+      }
+      const reg = regions[cell.row][cell.col];
+      const denCats = placedCats.filter((cat) => regions[cat.row][cat.col] === reg);
+      if (denCats.length >= 2) {
+        return {
+          type: 'elimination',
+          row: cell.row,
+          col: cell.col,
+          explanation: `${formatTerritoryTag(reg, theme)} (2× Den) already has both of its 2 cats! Mark this square with an ❌.`,
+          steps: [
+            `Two cats are already placed inside ${formatTerritoryTag(reg, theme)}.`,
+            `This Twin Den territory is complete, so remaining open squares in it cannot hold a cat.`,
+          ],
+          involvedCells: [
+            { row: cell.row, col: cell.col, fadedState: 'mark', highlight: true, reason: 'forced_empty' },
+            ...denCats.map((cat) => ({ row: cat.row, col: cat.col, highlight: true, reason: 'conflict' as const })),
+          ],
+        };
+      }
     }
   }
 
   // 4. Forced moves in rows (Naked Single)
   for (let r = 0; r < size; r++) {
-    const rowCells = cells.filter((c) => c.row === r);
+    const rowCells = cells.filter((c) => c.row === r && !c.isBlocked);
     const hasCat = rowCells.some((c) => c.state === 'cat');
     if (!hasCat) {
-      const candidates = rowCells.filter((c) => c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, regions));
+      const candidates = rowCells.filter((c) => c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, regions, doubleRegion));
       if (candidates.length === 1 && solutionSet.has(`${candidates[0].row},${candidates[0].col}`)) {
         const target = candidates[0];
         const others = rowCells.filter((c) => !(c.row === target.row && c.col === target.col));
@@ -1467,10 +1657,10 @@ export function generateHint(
 
   // 5. Forced moves in columns (Naked Single)
   for (let c = 0; c < size; c++) {
-    const colCells = cells.filter((item) => item.col === c);
+    const colCells = cells.filter((item) => item.col === c && !item.isBlocked);
     const hasCat = colCells.some((item) => item.state === 'cat');
     if (!hasCat) {
-      const candidates = colCells.filter((item) => item.state === 'empty' && isValidPlacement(item.row, item.col, placedCats, regions));
+      const candidates = colCells.filter((item) => item.state === 'empty' && isValidPlacement(item.row, item.col, placedCats, regions, doubleRegion));
       if (candidates.length === 1 && solutionSet.has(`${candidates[0].row},${candidates[0].col}`)) {
         const target = candidates[0];
         const others = colCells.filter((item) => !(item.row === target.row && item.col === target.col));
@@ -1498,53 +1688,85 @@ export function generateHint(
     }
   }
 
-  // 6. Forced moves in regions (Naked Single)
-  for (let reg = 0; reg < size; reg++) {
-    const regCells = cells.filter((item) => regions[item.row][item.col] === reg);
-    const hasCat = regCells.some((item) => item.state === 'cat');
-    if (!hasCat) {
-      const candidates = regCells.filter((item) => item.state === 'empty' && isValidPlacement(item.row, item.col, placedCats, regions));
-      if (candidates.length === 1 && solutionSet.has(`${candidates[0].row},${candidates[0].col}`)) {
-        const target = candidates[0];
-        const others = regCells.filter((item) => !(item.row === target.row && item.col === target.col));
-        return {
-          type: 'placement',
-          row: target.row,
-          col: target.col,
-          explanation: `In ${formatTerritoryTag(reg, theme)}, all other squares are blocked or eliminated. Only this square remains open for a cat!`,
-          steps: [
-            `Inspect ${formatTerritoryTag(reg, theme)}: all other squares are marked with ❌ or blocked by existing rules.`,
-            `Every colored territory must contain exactly one cat.`,
-          ],
-          involvedCells: [
-            { row: target.row, col: target.col, fadedState: 'cat', highlight: true, reason: 'caused_by' },
-            ...others.map((o) => ({
-              row: o.row,
-              col: o.col,
-              fadedState: o.state === 'empty' ? ('mark' as const) : undefined,
-              highlight: true,
-              reason: 'forced_empty' as const,
-            })),
-          ],
-        };
-      }
+  // 6. Forced moves in regions (Naked Single or forced Twin Den pair)
+  for (let reg = 0; reg < regionCount; reg++) {
+    const needed = getRegionNeeded(reg, placedCats, regions, doubleRegion);
+    if (needed <= 0) continue;
+    const regCells = cells.filter((item) => !item.isBlocked && regions[item.row][item.col] === reg);
+    const candidates = regCells.filter((item) => item.state === 'empty' && isValidPlacement(item.row, item.col, placedCats, regions, doubleRegion));
+    if (needed === 1 && candidates.length === 1 && solutionSet.has(`${candidates[0].row},${candidates[0].col}`)) {
+      const target = candidates[0];
+      const others = regCells.filter((item) => !(item.row === target.row && item.col === target.col));
+      return {
+        type: 'placement',
+        row: target.row,
+        col: target.col,
+        explanation: `In ${formatTerritoryTag(reg, theme)}, all other squares are blocked or eliminated. Only this square remains open for a cat!`,
+        steps: [
+          `Inspect ${formatTerritoryTag(reg, theme)}: all other squares are marked with ❌ or blocked by existing rules.`,
+          `This territory still needs 1 cat.`,
+        ],
+        involvedCells: [
+          { row: target.row, col: target.col, fadedState: 'cat', highlight: true, reason: 'caused_by' },
+          ...others.map((o) => ({
+            row: o.row,
+            col: o.col,
+            fadedState: o.state === 'empty' ? ('mark' as const) : undefined,
+            highlight: true,
+            reason: 'forced_empty' as const,
+          })),
+        ],
+      };
+    }
+    if (
+      needed === 2 &&
+      candidates.length === 2 &&
+      candidates.every((c) => solutionSet.has(`${c.row},${c.col}`)) &&
+      isValidPlacement(candidates[0].row, candidates[0].col, [candidates[1]], regions, doubleRegion)
+    ) {
+      const target = candidates[0];
+      const partner = candidates[1];
+      const others = regCells.filter(
+        (item) => !(item.row === target.row && item.col === target.col) && !(item.row === partner.row && item.col === partner.col)
+      );
+      return {
+        type: 'placement',
+        row: target.row,
+        col: target.col,
+        explanation: `${formatTerritoryTag(reg, theme)} (2× Den) needs 2 cats and only ${shortCoord(target.row, target.col)} and ${shortCoord(partner.row, partner.col)} remain open!`,
+        steps: [
+          `${formatTerritoryTag(reg, theme)} is a Twin Den requiring 2 non-touching cats.`,
+          `Only two valid squares remain open in this territory, so both must contain cats.`,
+        ],
+        involvedCells: [
+          { row: target.row, col: target.col, fadedState: 'cat', highlight: true, reason: 'caused_by' },
+          { row: partner.row, col: partner.col, fadedState: 'cat', highlight: true, reason: 'caused_by' },
+          ...others.map((o) => ({
+            row: o.row,
+            col: o.col,
+            fadedState: o.state === 'empty' ? ('mark' as const) : undefined,
+            highlight: true,
+            reason: 'forced_empty' as const,
+          })),
+        ],
+      };
     }
   }
 
   // 7. Line-Region Interaction (Pointing & Claiming reductions)
-  const lineReduction = findLineRegionReduction(size, regions, cells, placedCats, theme);
+  const lineReduction = findLineRegionReduction(size, regions, cells, placedCats, theme, doubleRegion);
   if (lineReduction) {
     return lineReduction;
   }
 
   // 8. Subset Parity (Contained & Covered Territories)
-  const subsetHint = findSubsetParityReduction(size, regions, cells, placedCats, theme);
+  const subsetHint = findSubsetParityReduction(size, regions, cells, placedCats, theme, doubleRegion);
   if (subsetHint) {
     return subsetHint;
   }
 
   // 9. Lookahead Contradiction & Multi-Step Forcing Chains
-  const lookaheadHint = findLookaheadContradiction(size, regions, cells, placedCats, solutionSet, theme);
+  const lookaheadHint = findLookaheadContradiction(size, regions, cells, placedCats, solutionSet, theme, doubleRegion);
   if (lookaheadHint) {
     return lookaheadHint;
   }
@@ -1556,10 +1778,11 @@ export function generateHint(
 
 /**
  * Validates the complete mathematical integrity of a puzzle:
- * 1. Has correct dimensions and region identifiers 0..(size - 1)
- * 2. Every region is orthogonally contiguous (connected)
- * 3. Exactly ONE unique solution exists (no contradictory solutions)
- * 4. Solution satisfies all row, col, region, and 8-neighbour isolation constraints
+ * 1. Has correct dimensions and region identifiers 0..(regionCount - 1)
+ * 2. Every region is orthogonally contiguous (connected) unless allowDisjointRegions is set
+ * 3. Any blockedCells / givenCats / doubleRegion constraints are internally consistent
+ * 4. Exactly ONE unique solution exists (no contradictory solutions)
+ * 5. Solution satisfies all row, col, region, and 8-neighbour isolation constraints
  */
 export function validatePuzzleIntegrity(puzzle: Puzzle): { valid: boolean; error?: string } {
   if (!puzzle || typeof puzzle !== 'object') {
@@ -1567,10 +1790,16 @@ export function validatePuzzleIntegrity(puzzle: Puzzle): { valid: boolean; error
   }
   const size = puzzle.size;
   const regions = puzzle.regions;
+  const doubleRegion = puzzle.doubleRegion;
 
   if (!Number.isInteger(size) || size < MIN_SIZE || size > MAX_SIZE) {
     return { valid: false, error: `Invalid board size ${size}, expected an integer from ${MIN_SIZE} to ${MAX_SIZE}` };
   }
+
+  if (doubleRegion !== undefined && (!Number.isInteger(doubleRegion) || doubleRegion < 0 || doubleRegion >= size - 1)) {
+    return { valid: false, error: `Invalid doubleRegion ${doubleRegion} for size ${size}` };
+  }
+  const regionCount = getRegionCount(size, doubleRegion);
 
   if (!Array.isArray(regions) || regions.length !== size) {
     return { valid: false, error: `Region grid height (${regions?.length}) does not match size (${size})` };
@@ -1582,22 +1811,65 @@ export function validatePuzzleIntegrity(puzzle: Puzzle): { valid: boolean; error
     }
   }
 
-  // Check that all regions 0..(size - 1) exist and are connected
-  const regionCells: Coordinate[][] = Array.from({ length: size }, () => []);
+  const blockedSet = new Set<number>();
+  if (puzzle.blockedCells !== undefined) {
+    if (!Array.isArray(puzzle.blockedCells)) {
+      return { valid: false, error: 'blockedCells must be an array' };
+    }
+    for (const b of puzzle.blockedCells) {
+      if (!b || !Number.isInteger(b.row) || !Number.isInteger(b.col) || b.row < 0 || b.row >= size || b.col < 0 || b.col >= size) {
+        return { valid: false, error: 'Invalid blocked cell coordinate' };
+      }
+      const key = b.row * size + b.col;
+      if (blockedSet.has(key)) {
+        return { valid: false, error: `Duplicate blocked cell (${b.row}, ${b.col})` };
+      }
+      blockedSet.add(key);
+    }
+  }
+
+  const givenKeys = new Set<number>();
+  if (puzzle.givenCats !== undefined) {
+    if (!Array.isArray(puzzle.givenCats) || puzzle.givenCats.length === 0 || puzzle.givenCats.length >= size) {
+      return { valid: false, error: 'givenCats must be a non-empty array smaller than board size' };
+    }
+    const placed: Coordinate[] = [];
+    for (const g of puzzle.givenCats) {
+      if (!g || !Number.isInteger(g.row) || !Number.isInteger(g.col) || g.row < 0 || g.row >= size || g.col < 0 || g.col >= size) {
+        return { valid: false, error: 'Invalid givenCat coordinate' };
+      }
+      const key = g.row * size + g.col;
+      if (blockedSet.has(key)) {
+        return { valid: false, error: `givenCat (${g.row}, ${g.col}) overlaps blockedCells` };
+      }
+      if (givenKeys.has(key)) {
+        return { valid: false, error: `Duplicate givenCat (${g.row}, ${g.col})` };
+      }
+      if (!isValidPlacement(g.row, g.col, placed, regions, doubleRegion)) {
+        return { valid: false, error: `givenCats violate placement rules at (${g.row}, ${g.col})` };
+      }
+      givenKeys.add(key);
+      placed.push(g);
+    }
+  }
+
+  // Check that all regions 0..(regionCount - 1) exist and are connected over non-blocked cells
+  const regionCells: Coordinate[][] = Array.from({ length: regionCount }, () => []);
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
+      if (blockedSet.has(r * size + c)) continue;
       const reg = regions[r][c];
-      if (!Number.isInteger(reg) || reg < 0 || reg >= size) {
+      if (!Number.isInteger(reg) || reg < 0 || reg >= regionCount) {
         return { valid: false, error: `Cell (${r}, ${c}) has invalid region index ${reg}` };
       }
       regionCells[reg].push({ row: r, col: c });
     }
   }
 
-  for (let reg = 0; reg < size; reg++) {
+  for (let reg = 0; reg < regionCount; reg++) {
     const cells = regionCells[reg];
-    if (cells.length === 0) {
-      return { valid: false, error: `Region ${reg} has no cells` };
+    if (cells.length < getRegionTarget(reg, doubleRegion)) {
+      return { valid: false, error: `Region ${reg} has insufficient non-blocked cells (${cells.length})` };
     }
 
     // BFS connectedness check
@@ -1610,7 +1882,7 @@ export function validatePuzzleIntegrity(puzzle: Puzzle): { valid: boolean; error
       for (const d of [{ dr: -1, dc: 0 }, { dr: 1, dc: 0 }, { dr: 0, dc: -1 }, { dr: 0, dc: 1 }]) {
         const nr = curr.row + d.dr;
         const nc = curr.col + d.dc;
-        if (nr >= 0 && nr < size && nc >= 0 && nc < size && regions[nr][nc] === reg) {
+        if (nr >= 0 && nr < size && nc >= 0 && nc < size && !blockedSet.has(nr * size + nc) && regions[nr][nc] === reg) {
           const key = `${nr},${nc}`;
           if (!visited.has(key)) {
             visited.add(key);
@@ -1641,7 +1913,7 @@ export function validatePuzzleIntegrity(puzzle: Puzzle): { valid: boolean; error
     }
     const solSet = new Set(sol.map((s) => `${s.row},${s.col}`));
     for (const s of puzzle.solution) {
-      if (!s || !Number.isInteger(s.row) || !Number.isInteger(s.col) || !solSet.delete(`${s.row},${s.col}`)) {
+      if (!s || !Number.isInteger(s.row) || !Number.isInteger(s.col) || blockedSet.has(s.row * size + s.col) || !solSet.delete(`${s.row},${s.col}`)) {
         return { valid: false, error: `Known solution does not match solver output` };
       }
     }

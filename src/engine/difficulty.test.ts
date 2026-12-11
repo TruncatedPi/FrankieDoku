@@ -32,7 +32,7 @@ describe('Algorithmic Difficulty Scoring & Campaign Size Benchmarks', () => {
     assert.strictEqual(hard338.isHard, true, 'Level 338 must be flagged as HARD for 9x9 in Campaign 4');
   });
 
-  test('computes per-campaign, per-size statistics across all 7 campaigns and sizes 4..12', () => {
+  test('computes per-campaign, per-size statistics across all campaigns and sizes 4..12', () => {
     let totalHard = 0;
     for (const campaign of CAMPAIGNS) {
       let campaignHard = 0;
@@ -69,7 +69,22 @@ describe('Algorithmic Difficulty Scoring & Campaign Size Benchmarks', () => {
         );
       }
     }
-    assert.ok(totalHard >= 190 && totalHard <= 300, `Total HARD levels across 800 levels should reflect elevated Campaigns 6-8, got ${totalHard}`);
+    assert.ok(totalHard >= 230 && totalHard <= 380, `Total HARD levels across 900 levels should reflect elevated Campaigns 6-9, got ${totalHard}`);
+
+    // Campaign 9 must provide a balanced mixture of Normal, HARD, and SUPER-HARD puzzles
+    const c9 = CAMPAIGNS.find((c) => c.number === 9)!;
+    let c9Normal = 0;
+    let c9Hard = 0;
+    let c9Super = 0;
+    for (const lvl of c9.levels) {
+      const info = getLevelDifficultyInfo(lvl.id)!;
+      if (info.isSuperHard) c9Super++;
+      if (info.isHard) c9Hard++;
+      else c9Normal++;
+    }
+    assert.ok(c9Normal >= 40, `Campaign 9 should have >= 40 Normal levels, got ${c9Normal}`);
+    assert.ok(c9Hard >= 40, `Campaign 9 should have >= 40 HARD/SUPER-HARD levels, got ${c9Hard}`);
+    assert.ok(c9Super >= 8, `Campaign 9 should have >= 8 SUPER-HARD levels, got ${c9Super}`);
   });
 
   test('analyzePuzzleDifficulty is deterministic for any puzzle', () => {

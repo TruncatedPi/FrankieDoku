@@ -177,5 +177,57 @@ test('board tap interaction guard suppresses premature modal activations within 
   resetBoardTapGuard();
 });
 
+test('Campaign 9 pillars, twin_den, and anchors mechanics enforce locks, auto-cross, and victory', async () => {
+  const { CAMPAIGN_LEVELS } = await import('../data/levels');
+
+  // 1. Pillars (level-803)
+  const pillarsLevel = CAMPAIGN_LEVELS.find(l => l.id === 'level-803')!;
+  let pillarGame = newGame(pillarsLevel, 'campaign');
+  const blocked = pillarsLevel.blockedCells![0];
+  const blockedCell = pillarGame.cells[blocked.row * pillarsLevel.size + blocked.col];
+  assert.equal(blockedCell.isBlocked, true);
+  assert.equal(blockedCell.state, 'mark');
+  assert.strictEqual(gameReducer(pillarGame, move(blocked.row, blocked.col)), pillarGame);
+  for (const q of pillarsLevel.solution!) pillarGame = gameReducer(pillarGame, move(q.row, q.col));
+  assert.equal(pillarGame.isWon, true);
+
+  // 2. Twin Den (level-804): 1st cat in doubleRegion does NOT cross remaining den cells; 2nd cat DOES
+  const twinLevel = CAMPAIGN_LEVELS.find(l => l.id === 'level-804')!;
+  let twinGame = newGame(twinLevel, 'campaign');
+  const doubleReg = twinLevel.doubleRegion!;
+  const twinCats = twinLevel.solution!.filter(q => twinLevel.regions[q.row][q.col] === doubleReg);
+  assert.equal(twinCats.length, 2);
+  twinGame = gameReducer(twinGame, move(twinCats[0].row, twinCats[0].col));
+  assert.equal(twinGame.cells[twinCats[1].row * twinLevel.size + twinCats[1].col].state, 'empty');
+  twinGame = gameReducer(twinGame, move(twinCats[1].row, twinCats[1].col));
+  for (const cell of twinGame.cells) {
+    if (cell.region === doubleReg && !(cell.row === twinCats[0].row && cell.col === twinCats[0].col) && !(cell.row === twinCats[1].row && cell.col === twinCats[1].col)) {
+      assert.equal(cell.state, 'mark');
+    }
+  }
+  for (const q of twinLevel.solution!) {
+    if (!twinCats.some(tc => tc.row === q.row && tc.col === q.col)) {
+      twinGame = gameReducer(twinGame, move(q.row, q.col));
+    }
+  }
+  assert.equal(twinGame.isWon, true);
+
+  // 3. Anchors (level-806)
+  const anchorLevel = CAMPAIGN_LEVELS.find(l => l.id === 'level-806')!;
+  let anchorGame = newGame(anchorLevel, 'campaign');
+  const given = anchorLevel.givenCats![0];
+  const givenCell = anchorGame.cells[given.row * anchorLevel.size + given.col];
+  assert.equal(givenCell.isLocked, true);
+  assert.equal(givenCell.state, 'cat');
+  assert.strictEqual(gameReducer(anchorGame, move(given.row, given.col)), anchorGame);
+  for (const q of anchorLevel.solution!) {
+    if (!(q.row === given.row && q.col === given.col)) {
+      anchorGame = gameReducer(anchorGame, move(q.row, q.col));
+    }
+  }
+  assert.equal(anchorGame.isWon, true);
+});
+
+
 
 

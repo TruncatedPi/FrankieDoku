@@ -1,5 +1,5 @@
 import type { BoardCell, CellState, GameMode, HintResult, InputMode, Move, Puzzle, TwoPlayerConfig, UserSettings } from './types';
-import { findConflicts, getAutoCrossCells, getSatisfiedUnits, isValidPlacement } from './solver';
+import { findConflicts, getAutoCrossCells, getRegionCount, getSatisfiedUnits, isValidPlacement } from './solver';
 
 export interface GameSession {
   version: 2;
@@ -18,21 +18,28 @@ export interface GameSession {
 }
 
 export function newGame(puzzle: Puzzle, gameMode: GameMode, config: TwoPlayerConfig | null = null): GameSession {
+  const blockedSet = new Set((puzzle.blockedCells ?? []).map(b => `${b.row},${b.col}`));
+  const givenSet = new Set((puzzle.givenCats ?? []).map(g => `${g.row},${g.col}`));
   return {
     version: 2, sessionId: `${Date.now()}-${Math.random()}`, puzzle, gameMode,
-    cells: puzzle.regions.flatMap((row, r) => row.map((region, col) => ({ row: r, col, region, state: 'empty' as const }))),
+    cells: puzzle.regions.flatMap((row, r) => row.map((region, col) => {
+      const key = `${r},${col}`;
+      if (blockedSet.has(key)) return { row: r, col, region, state: 'mark' as const, isBlocked: true };
+      if (givenSet.has(key)) return { row: r, col, region, state: 'cat' as const, isLocked: true };
+      return { row: r, col, region, state: 'empty' as const };
+    })),
     hearts: 3, timerSeconds: 0, history: [], redoStack: [], currentPlayer: 1,
     twoPlayerConfig: config, isWon: false, isGameOver: false,
   };
 }
 
 export function evaluateGame(game: GameSession): GameSession {
-  const { size, regions, solution } = game.puzzle;
-  const conflicts = findConflicts(game.cells, size, regions, solution);
-  const units = getSatisfiedUnits(game.cells, size, regions);
+  const { size, regions, solution, doubleRegion } = game.puzzle;
+  const conflicts = findConflicts(game.cells, size, regions, solution, doubleRegion);
+  const units = getSatisfiedUnits(game.cells, size, regions, doubleRegion);
   return { ...game,
     cells: game.cells.map(cell => ({ ...cell, hasConflict: conflicts.has(`${cell.row},${cell.col}`) })),
-    isWon: conflicts.size === 0 && units.rows.size === size && units.cols.size === size && units.regions.size === size,
+    isWon: conflicts.size === 0 && units.rows.size === size && units.cols.size === size && units.regions.size === getRegionCount(size, doubleRegion),
     isGameOver: game.hearts <= 0,
   };
 }
@@ -77,7 +84,7 @@ export function gameReducer(game: GameSession, action: GameAction): GameSession 
   if (action.type !== 'move') return game;
   const { row, col, settings, markColor = 'black' } = action;
   const cell = game.cells.find(c => c.row === row && c.col === col);
-  if (!cell) return game;
+  if (!cell || cell.isBlocked || cell.isLocked) return game;
   let target: CellState;
   if (action.action === 'drag') {
     if (cell.state !== 'empty') return game;
@@ -101,13 +108,13 @@ export function gameReducer(game: GameSession, action: GameAction): GameSession 
   let crossed: Move['autoCrossed'];
   if (target === 'cat') {
     const cats = game.cells.filter(c => c.state === 'cat');
-    if (!isValidPlacement(row, col, cats, game.puzzle.regions) ||
+    if (!isValidPlacement(row, col, cats, game.puzzle.regions, game.puzzle.doubleRegion) ||
         (game.puzzle.solution && !game.puzzle.solution.some(q => q.row === row && q.col === col))) {
       mistake = true;
       target = 'mark';
       if (settings.playStyle === 'classic') hearts--;
     } else if (settings.autoCross) {
-      crossed = getAutoCrossCells(row, col, game.puzzle.size, game.puzzle.regions, game.cells)
+      crossed = getAutoCrossCells(row, col, game.puzzle.size, game.puzzle.regions, game.cells, game.puzzle.doubleRegion)
         .map(q => ({ ...q, prevState: 'empty' }));
     }
   }

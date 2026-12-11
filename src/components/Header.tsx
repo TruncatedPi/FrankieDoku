@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { HintWindow } from './HintWindow';
-import { GameMode, PlayStyle, CatBreed, HintResult, ThemePalette } from '../engine/types';
+import { GameMode, PlayStyle, CatBreed, HintResult, PuzzleTwist, ThemePalette } from '../engine/types';
+import { TWIST_BADGE_META } from '../data/twists';
 import { getTerritoryInfo } from '../engine/palettes';
 import { Volume2, VolumeX, Settings, Heart, Calendar, Grid, Download, Users, RefreshCw, Sparkles, X, Moon, Sun } from 'lucide-react';
 import { CatIcon } from './CatIcon';
@@ -13,6 +14,7 @@ interface HeaderProps {
   levelName?: string;
   isHardLevel?: boolean;
   isSuperHardLevel?: boolean;
+  puzzleTwist?: PuzzleTwist;
   gridSize: number;
   hearts: number;
   maxHearts: number;
@@ -77,6 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
   levelName,
   isHardLevel = false,
   isSuperHardLevel = false,
+  puzzleTwist,
   gridSize,
   hearts,
   maxHearts,
@@ -99,6 +102,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [explanationHint, setExplanationHint] = useState<HintResult | null>(null);
   const statusRowRef = useRef<HTMLDivElement | null>(null);
   const modeTitleRef = useRef<HTMLSpanElement | null>(null);
+  const twistBadgeRef = useRef<HTMLSpanElement | null>(null);
   const [compactSuperBadge, setCompactSuperBadge] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 480 : false
   );
@@ -128,7 +132,8 @@ export const Header: React.FC<HeaderProps> = ({
 
       const rowGaps = Math.max(0, rowEl.children.length - 1) * (parseFloat(style.columnGap) || 8);
       const reservedTitleWidth = Math.min(titleEl.scrollWidth, 160);
-      const availableForBadgeBox = rowInnerWidth - otherChildrenWidth - rowGaps - reservedTitleWidth - 6;
+      const twistWidth = twistBadgeRef.current ? twistBadgeRef.current.getBoundingClientRect().width + 6 : 0;
+      const availableForBadgeBox = rowInnerWidth - otherChildrenWidth - rowGaps - reservedTitleWidth - twistWidth - 6;
       setCompactSuperBadge(availableForBadgeBox < 82);
     };
 
@@ -149,7 +154,7 @@ export const Header: React.FC<HeaderProps> = ({
       observer?.disconnect();
       window.removeEventListener('resize', measureRoom);
     };
-  }, [gameMode, isSuperHardLevel, playStyle, levelNumber, levelName, gridSize]);
+  }, [gameMode, isSuperHardLevel, puzzleTwist, playStyle, levelNumber, levelName, gridSize]);
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60);
     const rem = secs % 60;
@@ -311,9 +316,17 @@ export const Header: React.FC<HeaderProps> = ({
           <div ref={statusRowRef} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-2xl bg-white/70 dark:bg-cozy-darkCard/70 backdrop-blur-sm border border-slate-200/40 dark:border-white/5 shadow-sm text-sm">
             {/* Mode & Level name */}
             <div className="flex items-center gap-1.5 min-w-0">
-              <span ref={modeTitleRef} className="font-bold text-slate-800 dark:text-slate-100 truncate max-w-[160px]">
-                {getModeTitle()}
-              </span>
+              <span ref={modeTitleRef} className="font-bold text-slate-800 dark:text-slate-100 truncate max-w-[160px]">{getModeTitle()}</span>
+              {gameMode === 'campaign' && puzzleTwist && (
+                <span
+                  ref={twistBadgeRef}
+                  data-testid="header-twist-badge"
+                  title={TWIST_BADGE_META[puzzleTwist].title}
+                  className={`shrink-0 px-1.5 py-0.5 rounded border text-[9px] font-extrabold tracking-wider uppercase leading-none ${TWIST_BADGE_META[puzzleTwist].badgeClass}`}
+                >
+                  {TWIST_BADGE_META[puzzleTwist].label}
+                </span>
+              )}
               {(gameMode === 'campaign' || gameMode === 'freeplay') && (isHardLevel || isSuperHardLevel) && (
                 <span
                   data-testid="header-hard-badge"

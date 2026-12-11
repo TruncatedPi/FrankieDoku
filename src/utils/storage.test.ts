@@ -77,6 +77,28 @@ test('session restores full puzzle, moves, marks, lives, and time; corrupt cells
   assert.equal(loadSavedSession(), null);
   saveSession({ ...game, puzzle: { ...game.puzzle, solution: [] } });
   assert.equal(loadSavedSession(), null);
+
+  // Campaign 9 twist sessions (pillars, twin_den, anchors) restore cleanly and reject tampered locked/blocked states
+  for (const id of ['level-803', 'level-804', 'level-806']) {
+    const twistLevel = CAMPAIGN_LEVELS.find(l => l.id === id)!;
+    const twistGame = newGame(twistLevel, 'campaign');
+    saveSession(twistGame);
+    const restoredTwist = loadSavedSession()!;
+    assert.ok(restoredTwist, `${id} should restore cleanly`);
+    assert.equal(restoredTwist.puzzle.id, id);
+    if (twistLevel.blockedCells?.length) {
+      const b = twistLevel.blockedCells[0];
+      const bad = { ...twistGame, cells: twistGame.cells.map(c => c.row === b.row && c.col === b.col ? { ...c, state: 'empty' as const } : c) };
+      saveSession(bad);
+      assert.equal(loadSavedSession(), null);
+    }
+    if (twistLevel.givenCats?.length) {
+      const g = twistLevel.givenCats[0];
+      const bad = { ...twistGame, cells: twistGame.cells.map(c => c.row === g.row && c.col === g.col ? { ...c, state: 'empty' as const } : c) };
+      saveSession(bad);
+      assert.equal(loadSavedSession(), null);
+    }
+  }
 });
 
 test('streaks are idempotent, reset after a missed day, and support backfilled dates across month/leap boundaries', () => {

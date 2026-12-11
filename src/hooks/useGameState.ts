@@ -148,7 +148,7 @@ export function useGameState() {
     const hint = generateHint(currentPuzzle, game.cells, settings.theme);
     if (hint) { setActiveHint(hint); dispatch({ type: 'hint', hint }); sound.playHint(); sound.triggerHaptic('medium'); }
   };
-  const satisfied = useMemo(() => getSatisfiedUnits(game.cells, currentPuzzle.size, currentPuzzle.regions), [game.cells, currentPuzzle]);
+  const satisfied = useMemo(() => getSatisfiedUnits(game.cells, currentPuzzle.size, currentPuzzle.regions, currentPuzzle.doubleRegion), [game.cells, currentPuzzle]);
   const nextLevel = getNextCampaignLevel(currentPuzzle.id);
   const hasNextLevel = game.gameMode === 'campaign' && Boolean(nextLevel);
   const tierMilestone = useMemo(() => {

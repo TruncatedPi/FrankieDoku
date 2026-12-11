@@ -481,3 +481,46 @@ test('floating hint explanation becomes translucent while dragging, moves up to 
   await expect(dialog).toHaveAttribute('data-moving', 'false');
   await expect(dialog).toHaveCSS('opacity', '1');
 });
+
+test('Campaign 9 twist levels render pillars, twin dens, and anchor cats cleanly and remain playable', async ({ page }) => {
+  const c9 = CAMPAIGNS.find(c => c.number === 9)!;
+  const pillarsLevel = c9.levels[2]; // level-803
+  const twinLevel = c9.levels[3];    // level-804
+  const anchorLevel = c9.levels[5];  // level-806
+
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Levels', exact: true }).click();
+  const overlay = page.getByRole('dialog', { name: 'Campaign Levels' });
+  await overlay.getByRole('tab', { name: 'Campaign 9 (801–900)' }).click();
+
+  // 1. Pillars (level-803)
+  await expect(overlay.getByTestId('level-twist-badge-803')).toHaveText('PILLARS');
+  await overlay.getByRole('button', { name: /^Level 803\b/ }).click();
+  await expect(page.getByTestId('header-twist-badge')).toHaveText('PILLARS');
+  const blockedLoc = page.locator(`[data-row="${pillarsLevel.blockedCells![0].row}"][data-col="${pillarsLevel.blockedCells![0].col}"]`);
+  await expect(blockedLoc).toHaveAttribute('data-blocked', 'true');
+  await expect(blockedLoc).toBeDisabled();
+
+  // 2. Twin Den (level-804): verify 2x badge, spotlight chip, and full completion
+  await page.getByRole('button', { name: 'Levels', exact: true }).click();
+  await overlay.getByRole('button', { name: /^Level 804\b/ }).click();
+  await expect(page.getByTestId('header-twist-badge')).toHaveText('2× DEN');
+  await expect(page.getByTestId('twin-den-badge')).toHaveText('2×');
+  await expect(page.getByTestId(`spotlight-chip-double-${twinLevel.doubleRegion}`)).toHaveText('2×');
+  for (const q of twinLevel.solution!) {
+    await page.locator(`[data-row="${q.row}"][data-col="${q.col}"]`).click({ button: 'right' });
+  }
+  const victory = page.getByRole('dialog', { name: 'Victory Celebration' });
+  await expect(victory).toBeVisible();
+  await victory.getByRole('button', { name: 'Close', exact: true }).click();
+
+  // 3. Anchors (level-806): verify locked given cat stays placed when clicked
+  await page.getByRole('button', { name: 'Levels', exact: true }).click();
+  await overlay.getByRole('button', { name: /^Level 806\b/ }).click();
+  await expect(page.getByTestId('header-twist-badge')).toHaveText('ANCHOR');
+  const givenLoc = page.locator(`[data-row="${anchorLevel.givenCats![0].row}"][data-col="${anchorLevel.givenCats![0].col}"]`);
+  await expect(givenLoc).toHaveAttribute('data-locked', 'true');
+  await expect(givenLoc).toHaveAttribute('data-state', 'cat');
+  await givenLoc.click({ button: 'right', force: true });
+  await expect(givenLoc).toHaveAttribute('data-state', 'cat');
+});

@@ -1,10 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { CAMPAIGNS, CAMPAIGN_LEVELS, LEVELS_PER_CAMPAIGN, defineCampaign, getCampaignForLevel, getNextCampaignLevel, getTierMilestone } from './levels';
+import { CAMPAIGNS, CAMPAIGN_LEVELS, LEVELS_PER_CAMPAIGN, defineCampaign, getCampaignForLevel, getNextCampaignLevel, getTierMilestone, type CampaignLevel } from './levels';
 import { mapFingerprint } from '../../scripts/map-fingerprint';
 import { generateCampaignLevels } from '../../scripts/generate-campaign';
 import { validateMap } from '../../scripts/map-validator';
+import { analyzePuzzleDifficulty } from '../engine/difficulty';
+import { newGame } from '../engine/game';
+import { generateHint, getRegionCount, solvePuzzle } from '../engine/solver';
+import type { PuzzleTwist } from '../engine/types';
 
 test('Campaign 1 remains exactly the original 100 released maps', () => {
   const hash = createHash('sha256').update(JSON.stringify(CAMPAIGNS[0].levels)).digest('hex');
@@ -144,4 +148,90 @@ test('Campaign 8 has one or more disjointed territories on every odd level and c
       assert.equal(disCount, 0, `Even level ${level.id} must have 0 disjointed territories, got ${disCount}`);
     }
   }
+});
+
+test('Campaign 9 delivers a balanced 8-twist mixture (levels 801-900) where every twist and hint is verified', () => {
+  const campaign9 = CAMPAIGNS.find(c => c.number === 9)!;
+  assert.ok(campaign9, 'Campaign 9 must be registered');
+  assert.equal(campaign9.levels.length, 100);
+
+  const twistCounts: Record<PuzzleTwist, number> = {
+    equal_area: 0,
+    symmetric: 0,
+    no_gimme: 0,
+    labyrinth: 0,
+    archipelago: 0,
+    pillars: 0,
+    anchors: 0,
+    twin_den: 0,
+  };
+
+  for (let i = 0; i < campaign9.levels.length; i++) {
+    const level: CampaignLevel = campaign9.levels[i];
+    const twist = level.twist;
+    assert.ok(twist, `${level.id} must have a twist tag`);
+    twistCounts[twist]++;
+    if (i > 0) {
+      assert.notEqual(twist, campaign9.levels[i - 1].twist, `${level.id} must not repeat previous twist`);
+    }
+
+    const hint = generateHint(level, newGame(level, 'campaign').cells);
+    assert.ok(hint, `${level.id} (${level.twist}) must yield a valid move-1 hint`);
+
+    const blockedSet = new Set((level.blockedCells ?? []).map(b => b.row * level.size + b.col));
+    const regCount = getRegionCount(level.size, level.doubleRegion);
+    const regSizes = new Array<number>(regCount).fill(0);
+    for (let r = 0; r < level.size; r++) {
+      for (let c = 0; c < level.size; c++) {
+        if (!blockedSet.has(r * level.size + c)) regSizes[level.regions[r][c]]++;
+      }
+    }
+
+    if (level.twist === 'equal_area') {
+      const maxSpread = level.size <= 5 ? 1 : level.size <= 8 ? 5 : level.size <= 10 ? level.size : level.size + 2;
+      assert.ok(Math.max(...regSizes) - Math.min(...regSizes) <= maxSpread, `${level.id} equal_area spread too large`);
+    } else if (level.twist === 'no_gimme') {
+      const minTarget = level.size <= 5 ? 2 : 3;
+      assert.ok(Math.min(...regSizes) >= minTarget, `${level.id} no_gimme min region too small`);
+      assert.ok(analyzePuzzleDifficulty(level).stepsBeforeFirstCat >= 1, `${level.id} no_gimme must require logic before first cat`);
+    } else if (level.twist === 'labyrinth') {
+      let blocks = 0;
+      for (let r = 0; r < level.size - 1; r++) {
+        for (let c = 0; c < level.size - 1; c++) {
+          const v = level.regions[r][c];
+          if (level.regions[r][c + 1] === v && level.regions[r + 1][c] === v && level.regions[r + 1][c + 1] === v) blocks++;
+        }
+      }
+      const maxBlocks = level.size <= 6 ? 0 : Math.max(1, Math.floor((level.size - 1) ** 2 * 0.12));
+      assert.ok(blocks <= maxBlocks, `${level.id} labyrinth has ${blocks} 2x2 blocks (max ${maxBlocks})`);
+    } else if (level.twist === 'archipelago') {
+      assert.equal(level.allowDisjointRegions, true, `${level.id} archipelago must allow disjoint regions`);
+    } else if (level.twist === 'pillars') {
+      assert.ok(level.blockedCells && level.blockedCells.length >= 1, `${level.id} pillars must have blockedCells`);
+    } else if (level.twist === 'anchors') {
+      assert.ok(level.givenCats && level.givenCats.length >= 1, `${level.id} anchors must have givenCats`);
+      for (let idx = 0; idx < level.givenCats.length; idx++) {
+        const subset = level.givenCats.filter((_, j) => j !== idx);
+        assert.ok(
+          solvePuzzle({ ...level, givenCats: subset.length ? subset : undefined }, 2).length >= 2,
+          `${level.id} anchor cat ${idx} must be essential`
+        );
+      }
+    } else if (level.twist === 'twin_den') {
+      assert.notEqual(level.doubleRegion, undefined, `${level.id} twin_den must set doubleRegion`);
+      const solInDouble = level.solution!.filter(q => level.regions[q.row][q.col] === level.doubleRegion);
+      assert.equal(solInDouble.length, 2, `${level.id} solution must place 2 cats in doubleRegion`);
+    }
+  }
+
+  assert.deepEqual(twistCounts, {
+    equal_area: 13,
+    symmetric: 13,
+    no_gimme: 13,
+    labyrinth: 13,
+    archipelago: 12,
+    pillars: 12,
+    anchors: 12,
+    twin_den: 12,
+  });
 });

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { X, Star, Lock, CheckCircle2, Trophy, Clock } from 'lucide-react';
 import { LevelProgress } from '../engine/types';
 import { CAMPAIGNS, CAMPAIGN_LEVELS, getCampaignForLevel, type CampaignLevel, type CampaignTier } from '../data/levels';
+import { TWIST_BADGE_META } from '../data/twists';
 import { getLevelDifficultyInfo } from '../engine/difficulty';
 
 interface LevelSelectModalProps {
@@ -196,7 +197,15 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
                     <span className="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">
                       Level {lvl.levelNumber}
                     </span>
-                    {lvl.allowDisjointRegions && (
+                    {lvl.twist ? (
+                      <span
+                        data-testid={`level-twist-badge-${lvl.levelNumber}`}
+                        title={TWIST_BADGE_META[lvl.twist].title}
+                        className={`shrink-0 px-1.5 py-0.5 rounded border text-[9px] font-extrabold tracking-wider uppercase leading-none ${TWIST_BADGE_META[lvl.twist].badgeClass}`}
+                      >
+                        {TWIST_BADGE_META[lvl.twist].label}
+                      </span>
+                    ) : lvl.allowDisjointRegions && (
                       <span
                         data-testid={`level-disjoint-badge-${lvl.levelNumber}`}
                         title="Contains one or more disjointed (split) territories"

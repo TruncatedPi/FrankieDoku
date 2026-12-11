@@ -1,7 +1,8 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { BoardCell, CatBreed, HintInvolvedCell, HintResult, InputMode, Puzzle, SpotlightSize, ThemePalette } from '../engine/types';
 import { CatIcon } from './CatIcon';
-import { Sparkles, Eye, X } from 'lucide-react';
+import { Sparkles, Eye, X, Lock } from 'lucide-react';
+import { getRegionCount } from '../engine/solver';
 import {
   REGION_PALETTES,
   REGION_COLOR_NAMES,
@@ -60,18 +61,40 @@ export const Board: React.FC<BoardProps> = ({
   const gridRef = useRef<HTMLDivElement>(null);
   const lineColor = gridLineColor === 'white' ? '#ffffff' : '#000000';
   const size = puzzle.size;
+  const regionCount = getRegionCount(size, puzzle.doubleRegion);
   const palette = REGION_PALETTES[theme] || REGION_PALETTES.cozy;
   const colorNames = REGION_COLOR_NAMES[theme] || REGION_COLOR_NAMES.cozy;
-  const texturedRegions = useMemo(() => selectTexturedRegions(palette.slice(0, size)), [palette, size]);
+  const texturedRegions = useMemo(() => selectTexturedRegions(palette.slice(0, regionCount)), [palette, regionCount]);
   const isLargeGrid = size >= 9;
   const regionBorderWidth = isLargeGrid ? '2px' : '2.75px';
 
   const [spotlightRegion, setSpotlightRegion] = useState<number | null>(null);
 
-  const { islandCounts, cellCounts } = useMemo(
-    () => analyzeTerritoryIslands(puzzle.regions, size),
-    [puzzle.regions, size]
+  const blockedSet = useMemo(
+    () => new Set((puzzle.blockedCells ?? []).map((b) => b.row * size + b.col)),
+    [puzzle.blockedCells, size]
   );
+
+  const { islandCounts, cellCounts } = useMemo(
+    () => analyzeTerritoryIslands(puzzle.regions, size, puzzle.blockedCells, regionCount),
+    [puzzle.regions, size, puzzle.blockedCells, regionCount]
+  );
+
+  const regionCatsCount = useMemo(() => {
+    const counts = new Array<number>(regionCount).fill(0);
+    for (const c of cells) {
+      if (c.state === 'cat' && c.region >= 0 && c.region < regionCount) counts[c.region]++;
+    }
+    return counts;
+  }, [cells, regionCount]);
+
+  const twinDenAnchorKey = useMemo(() => {
+    if (puzzle.doubleRegion === undefined) return null;
+    for (const c of cells) {
+      if (!c.isBlocked && c.region === puzzle.doubleRegion) return `${c.row},${c.col}`;
+    }
+    return null;
+  }, [cells, puzzle.doubleRegion]);
 
   const involvedMap = useMemo(() => {
     const map = new Map<string, HintInvolvedCell>();
@@ -109,6 +132,8 @@ export const Board: React.FC<BoardProps> = ({
 
   const handlePointerDown = (row: number, col: number, e: React.PointerEvent) => {
     if (disabled) return;
+    const targetCell = cells[row * size + col];
+    if (targetCell?.isBlocked) return;
     // Alt-click or middle-click toggles territory spotlight for quick inspection
     if (e.altKey || e.button === 1) {
       e.preventDefault();
@@ -116,6 +141,7 @@ export const Board: React.FC<BoardProps> = ({
       setSpotlightRegion((prev) => (prev === targetReg ? null : targetReg));
       return;
     }
+    if (targetCell?.isLocked) return;
     // Secondary click (right click) = always toggle Cat
     if (e.button === 2) {
       e.preventDefault();
@@ -174,6 +200,8 @@ export const Board: React.FC<BoardProps> = ({
 
   const handlePointerEnter = (row: number, col: number) => {
     if (disabled || !isDragging.current || inputMode !== 'mark') return;
+    const targetCell = cells[row * size + col];
+    if (targetCell?.isBlocked || targetCell?.isLocked) return;
     // Never trigger drag on the cell where pointerdown initiated the gesture
     if (dragStartCellRef.current && dragStartCellRef.current.row === row && dragStartCellRef.current.col === col) {
       return;
@@ -281,11 +309,15 @@ export const Board: React.FC<BoardProps> = ({
         >
           {cells.map((cell) => {
             const reg = cell.region;
+            const isBlocked = Boolean(cell.isBlocked);
+            const isLocked = Boolean(cell.isLocked);
+            const isDoubleDen = !isBlocked && puzzle.doubleRegion === reg;
+            const isTwinAnchor = twinDenAnchorKey === `${cell.row},${cell.col}`;
             const bgCol = palette[reg % palette.length];
-            const patternImage = territoryPatterns && texturedRegions.has(reg) ? getTerritoryPatternImage(reg) : undefined;
-            const isDisjointTerritory = (islandCounts[reg] ?? 1) > 1;
-            const isSpotlightTarget = spotlightRegion === reg;
-            const isSpotlightDimmed = spotlightRegion !== null && spotlightRegion !== reg;
+            const patternImage = !isBlocked && territoryPatterns && texturedRegions.has(reg) ? getTerritoryPatternImage(reg) : undefined;
+            const isDisjointTerritory = !isBlocked && (islandCounts[reg] ?? 1) > 1;
+            const isSpotlightTarget = !isBlocked && spotlightRegion === reg;
+            const isSpotlightDimmed = spotlightRegion !== null && (isBlocked || spotlightRegion !== reg);
 
             const isPrimaryHint = Boolean(activeHint && activeHint.row === cell.row && activeHint.col === cell.col);
             const involved = involvedMap.get(`${cell.row},${cell.col}`);
@@ -293,39 +325,59 @@ export const Board: React.FC<BoardProps> = ({
 
             // Faded previews
             const showFadedCat =
+              !isBlocked &&
               cell.state === 'empty' &&
               ((isPrimaryHint && activeHint?.type === 'placement') || involved?.fadedState === 'cat');
             const showFadedMark =
+              !isBlocked &&
               cell.state === 'empty' &&
               !showFadedCat &&
               ((isPrimaryHint && activeHint?.type === 'elimination') || involved?.fadedState === 'mark');
 
-            // Compute border thickness based on whether neighbor has different region
-            const hasTopBorder = cell.row > 0 && puzzle.regions[cell.row - 1][cell.col] !== reg;
-            const hasBottomBorder = cell.row < size - 1 && puzzle.regions[cell.row + 1][cell.col] !== reg;
-            const hasLeftBorder = cell.col > 0 && puzzle.regions[cell.row][cell.col - 1] !== reg;
-            const hasRightBorder = cell.col < size - 1 && puzzle.regions[cell.row][cell.col + 1] !== reg;
+            // Compute border thickness based on whether neighbor has different region or pillar boundary
+            const hasTopBorder =
+              cell.row > 0 &&
+              (isBlocked !== blockedSet.has((cell.row - 1) * size + cell.col) ||
+                (!isBlocked && puzzle.regions[cell.row - 1][cell.col] !== reg));
+            const hasBottomBorder =
+              cell.row < size - 1 &&
+              (isBlocked !== blockedSet.has((cell.row + 1) * size + cell.col) ||
+                (!isBlocked && puzzle.regions[cell.row + 1][cell.col] !== reg));
+            const hasLeftBorder =
+              cell.col > 0 &&
+              (isBlocked !== blockedSet.has(cell.row * size + (cell.col - 1)) ||
+                (!isBlocked && puzzle.regions[cell.row][cell.col - 1] !== reg));
+            const hasRightBorder =
+              cell.col < size - 1 &&
+              (isBlocked !== blockedSet.has(cell.row * size + (cell.col + 1)) ||
+                (!isBlocked && puzzle.regions[cell.row][cell.col + 1] !== reg));
 
             // Directional inner contour shadows along territory boundaries so regions read as sculpted puzzle pieces.
             // Disjointed territories get a stronger inner double-contour rim along their island edges.
             const insetShadows: string[] = [];
-            const rimColor = isDisjointTerritory
-              ? 'rgba(255, 255, 255, 0.55)'
-              : 'rgba(255, 255, 255, 0.34)';
-            const rimShade = isDisjointTerritory
-              ? 'rgba(0, 0, 0, 0.28)'
-              : 'rgba(0, 0, 0, 0.18)';
-            const rimPx = isDisjointTerritory ? '1.5px' : '1px';
-            if (hasTopBorder) insetShadows.push(`inset 0 ${rimPx} 0 0 ${rimColor}`);
-            if (hasLeftBorder) insetShadows.push(`inset ${rimPx} 0 0 0 ${rimColor}`);
-            if (hasBottomBorder) insetShadows.push(`inset 0 -${rimPx} 0 0 ${rimShade}`);
-            if (hasRightBorder) insetShadows.push(`inset -${rimPx} 0 0 0 ${rimShade}`);
-            if (isSpotlightTarget) {
-              insetShadows.push('inset 0 0 0 2px rgba(255, 255, 255, 0.92)');
+            if (!isBlocked) {
+              const rimColor = isDisjointTerritory
+                ? 'rgba(255, 255, 255, 0.55)'
+                : 'rgba(255, 255, 255, 0.34)';
+              const rimShade = isDisjointTerritory
+                ? 'rgba(0, 0, 0, 0.28)'
+                : 'rgba(0, 0, 0, 0.18)';
+              const rimPx = isDisjointTerritory ? '1.5px' : '1px';
+              if (hasTopBorder) insetShadows.push(`inset 0 ${rimPx} 0 0 ${rimColor}`);
+              if (hasLeftBorder) insetShadows.push(`inset ${rimPx} 0 0 0 ${rimColor}`);
+              if (hasBottomBorder) insetShadows.push(`inset 0 -${rimPx} 0 0 ${rimShade}`);
+              if (hasRightBorder) insetShadows.push(`inset -${rimPx} 0 0 0 ${rimShade}`);
+              if (isDoubleDen && !isSpotlightTarget) {
+                insetShadows.push('inset 0 0 0 1.5px rgba(251, 191, 36, 0.72)');
+              }
+              if (isSpotlightTarget) {
+                insetShadows.push('inset 0 0 0 2px rgba(255, 255, 255, 0.92)');
+              }
             }
 
             // Unit satisfaction dimming
             const isSatisfiedUnit =
+              !isBlocked &&
               dimCompleted &&
               cell.state === 'empty' &&
               (satisfiedRows.has(cell.row) || satisfiedCols.has(cell.col) || satisfiedRegions.has(reg));
@@ -334,24 +386,33 @@ export const Board: React.FC<BoardProps> = ({
               <button
                 key={`${cell.row}-${cell.col}`}
                 type="button"
-                aria-label={`Row ${cell.row + 1}, Col ${cell.col + 1}, Territory ${colorNames[reg % colorNames.length]}, ${cell.state}${cell.state === 'mark' && cell.markColor ? ` (${cell.markColor})` : ''}`}
-                disabled={disabled}
+                aria-label={
+                  isBlocked
+                    ? `Row ${cell.row + 1}, Col ${cell.col + 1}, Blocked pillar`
+                    : `Row ${cell.row + 1}, Col ${cell.col + 1}, Territory ${colorNames[reg % colorNames.length]}${isDoubleDen ? ' (2x Twin Den)' : ''}, ${isLocked ? 'locked anchor cat' : cell.state}${cell.state === 'mark' && cell.markColor ? ` (${cell.markColor})` : ''}`
+                }
+                disabled={disabled || isBlocked}
                 data-cell="true"
                 data-row={cell.row}
                 data-col={cell.col}
                 data-region={reg}
                 data-state={cell.state}
+                data-blocked={isBlocked ? 'true' : undefined}
+                data-locked={isLocked ? 'true' : undefined}
+                data-double-den={isDoubleDen ? 'true' : undefined}
                 data-mark-color={cell.markColor ?? 'black'}
                 data-player={cell.player}
                 data-spotlight={
                   spotlightRegion === null ? undefined : isSpotlightTarget ? 'active' : 'dimmed'
                 }
                 onClick={(e) => {
-                  if (e.detail === 0) onCellAction(cell.row, cell.col, 'tap');
+                  if (e.detail === 0 && !isBlocked && !isLocked) onCellAction(cell.row, cell.col, 'tap');
                 }}
                 onPointerDown={(e) => handlePointerDown(cell.row, cell.col, e)}
                 onPointerEnter={() => handlePointerEnter(cell.row, cell.col)}
                 className={`relative flex items-center justify-center transition-all duration-150 focus-visible:ring-4 focus-visible:ring-blue-600 focus-visible:z-20 outline-none select-none ${
+                  isBlocked ? 'cursor-not-allowed' : ''
+                } ${
                   cell.hasConflict && highlightConflicts
                     ? 'bg-rose-400/80 animate-shake ring-2 ring-rose-500 z-10'
                     : ''
@@ -374,9 +435,16 @@ export const Board: React.FC<BoardProps> = ({
                 }`}
                 style={{
                   touchAction: 'none',
-                  backgroundColor: cell.hasConflict && highlightConflicts ? undefined : bgCol,
-                  backgroundImage:
-                    cell.hasConflict && highlightConflicts ? undefined : patternImage,
+                  backgroundColor: isBlocked
+                    ? '#1e293b'
+                    : cell.hasConflict && highlightConflicts
+                    ? undefined
+                    : bgCol,
+                  backgroundImage: isBlocked
+                    ? 'repeating-linear-gradient(135deg, rgba(255,255,255,0.09) 0 4px, transparent 4px 8px)'
+                    : cell.hasConflict && highlightConflicts
+                    ? undefined
+                    : patternImage,
                   backgroundRepeat: 'repeat',
                   boxShadow: insetShadows.length > 0 ? insetShadows.join(', ') : undefined,
                   borderTopWidth: hasTopBorder ? regionBorderWidth : '0.5px',
@@ -390,16 +458,49 @@ export const Board: React.FC<BoardProps> = ({
                 }}
               >
                 {(isPrimaryHint || involved?.highlight) && <span aria-hidden="true" data-testid="hint-cell-outline" className="hint-cell-outline absolute inset-0 pointer-events-none z-30 rounded-sm" />}
+                {/* Blocked Stone Pillar Tile */}
+                {isBlocked && (
+                  <div className="w-[58%] h-[58%] flex items-center justify-center pointer-events-none select-none opacity-80">
+                    <svg viewBox="0 0 24 24" className="w-full h-full" aria-hidden="true">
+                      <rect x="4" y="5" width="16" height="14" rx="3" fill="#475569" stroke="#cbd5e1" strokeWidth="1.5" />
+                      <path d="M7 9 H17 M7 12 H17 M7 15 H17" stroke="#94a3b8" strokeWidth="1.4" strokeLinecap="round" />
+                    </svg>
+                  </div>
+                )}
+
+                {/* Twin Den 2x Indicator on top-leftmost cell of the double territory */}
+                {isTwinAnchor && (
+                  <span
+                    data-testid="twin-den-badge"
+                    aria-hidden="true"
+                    className={`absolute top-0.5 left-0.5 z-20 rounded bg-amber-950/85 text-amber-300 border border-amber-400/70 font-extrabold leading-none pointer-events-none ${
+                      isLargeGrid ? 'text-[8px] px-0.5 py-[1px]' : 'text-[9px] px-1 py-[1px]'
+                    }`}
+                  >
+                    2×
+                  </span>
+                )}
+
                 {/* Placed Cat Sprite */}
-                {cell.state === 'cat' && (
+                {!isBlocked && cell.state === 'cat' && (
                   <div
-                    className={`${isLargeGrid ? 'w-[90%] h-[90%]' : 'w-[84%] h-[84%]'} animate-pop-in flex items-center justify-center drop-shadow-md`}
+                    className={`${isLargeGrid ? 'w-[90%] h-[90%]' : 'w-[84%] h-[84%]'} animate-pop-in flex items-center justify-center drop-shadow-md ${
+                      isLocked ? 'ring-2 ring-amber-300/90 rounded-full bg-amber-200/20' : ''
+                    }`}
                   >
                     <CatIcon
                       breed={cell.player && playerBreeds ? playerBreeds[cell.player] : catBreed}
                       hasConflict={Boolean((cell.hasConflict && highlightConflicts) || isConflictInvolved)}
                       expression={cell.hasConflict || isConflictInvolved ? 'shocked' : 'happy'}
                     />
+                    {isLocked && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-0.5 right-0.5 p-0.5 rounded-full bg-amber-950/85 text-amber-300 border border-amber-400/80 shadow-xs"
+                      >
+                        <Lock className={isLargeGrid ? 'w-2 h-2' : 'w-2.5 h-2.5'} />
+                      </span>
+                    )}
                   </div>
                 )}
 
@@ -417,7 +518,7 @@ export const Board: React.FC<BoardProps> = ({
                 )}
 
                 {/* 'X' Elimination Mark (Normal or Mistake) with Crisp White Outline */}
-                {cell.state === 'mark' && (
+                {!isBlocked && cell.state === 'mark' && (
                   <div className="w-[90%] h-[90%] flex items-center justify-center animate-bounce-small pointer-events-none select-none">
                     <svg
                       viewBox="0 0 24 24"
@@ -490,12 +591,14 @@ export const Board: React.FC<BoardProps> = ({
           aria-label="Territory Spotlight"
           className="flex flex-wrap items-center justify-center gap-1.5 flex-1 min-w-0 py-0.5"
         >
-          {Array.from({ length: size }, (_, reg) => {
+          {Array.from({ length: regionCount }, (_, reg) => {
             const bgCol = palette[reg % palette.length];
             const patternImg = territoryPatterns && texturedRegions.has(reg) ? getTerritoryPatternImage(reg) : undefined;
             const name = colorNames[reg % colorNames.length];
             const islands = islandCounts[reg] ?? 1;
             const squares = cellCounts[reg] ?? 0;
+            const isDoubleDen = puzzle.doubleRegion === reg;
+            const placedInReg = regionCatsCount[reg] ?? 0;
             const isSatisfied = satisfiedRegions.has(reg);
             const isActive = spotlightRegion === reg;
 
@@ -505,12 +608,14 @@ export const Board: React.FC<BoardProps> = ({
                 type="button"
                 data-testid={`spotlight-chip-${reg}`}
                 aria-pressed={isActive}
-                aria-label={`Spotlight Territory ${name} (${squares} squares${islands > 1 ? `, ${islands} islands` : ''})`}
-                title={`Territory ${name}: ${squares} squares${islands > 1 ? ` across ${islands} split islands` : ''} — tap to spotlight`}
+                aria-label={`Spotlight Territory ${name} (${squares} squares${isDoubleDen ? ', needs 2 cats' : ''}${islands > 1 ? `, ${islands} islands` : ''})`}
+                title={`Territory ${name}: ${squares} squares${isDoubleDen ? ' (Twin Den: needs 2 cats)' : ''}${islands > 1 ? ` across ${islands} split islands` : ''} — tap to spotlight`}
                 onClick={() => setSpotlightRegion((prev) => (prev === reg ? null : reg))}
                 className={`relative ${spotlightPreset.chip} border-2 transition-all flex items-center justify-center gap-0.5 shrink-0 touch-manipulation ${
                   isActive
                     ? 'ring-2 ring-amber-500 dark:ring-amber-400 border-white scale-110 z-10 shadow-sm'
+                    : isDoubleDen
+                    ? 'border-amber-300 ring-1 ring-amber-400/70 hover:scale-105'
                     : 'border-black/30 dark:border-white/30 hover:scale-105'
                 } ${isSatisfied && !isActive ? 'opacity-55' : 'opacity-100'}`}
                 style={{
@@ -519,6 +624,14 @@ export const Board: React.FC<BoardProps> = ({
                   backgroundRepeat: 'repeat',
                 }}
               >
+                {isDoubleDen && !isSatisfied && (
+                  <span
+                    data-testid={`spotlight-chip-double-${reg}`}
+                    className={`${spotlightPreset.badge} rounded bg-amber-950/85 text-amber-300 font-extrabold leading-tight`}
+                  >
+                    {placedInReg === 1 ? '1/2' : '2×'}
+                  </span>
+                )}
                 {islands > 1 && (
                   <span
                     data-testid={`spotlight-chip-islands-${reg}`}

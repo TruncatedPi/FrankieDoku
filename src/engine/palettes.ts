@@ -470,23 +470,33 @@ export function getTerritoryPatternImage(regIndex: number): string | undefined {
  */
 export function analyzeTerritoryIslands(
   regions: number[][],
-  size: number
+  size: number,
+  blockedCells?: { row: number; col: number }[],
+  regionCount = size
 ): { islandCounts: number[]; cellCounts: number[] } {
-  const islandCounts = new Array<number>(size).fill(0);
-  const cellCounts = new Array<number>(size).fill(0);
+  const count = Math.max(0, regionCount);
+  const islandCounts = new Array<number>(count).fill(0);
+  const cellCounts = new Array<number>(count).fill(0);
   const visited = Array.from({ length: size }, () => new Array<boolean>(size).fill(false));
+  if (blockedCells) {
+    for (const b of blockedCells) {
+      if (b.row >= 0 && b.row < size && b.col >= 0 && b.col < size) {
+        visited[b.row][b.col] = true;
+      }
+    }
+  }
 
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
-      const reg = regions[r][c];
-      if (reg >= 0 && reg < size) cellCounts[reg]++;
       if (visited[r][c]) continue;
+      const reg = regions[r][c];
+      if (reg >= 0 && reg < count) islandCounts[reg]++;
       visited[r][c] = true;
-      if (reg >= 0 && reg < size) islandCounts[reg]++;
 
       const queue: [number, number][] = [[r, c]];
       for (let head = 0; head < queue.length; head++) {
         const [cr, cc] = queue[head];
+        if (reg >= 0 && reg < count) cellCounts[reg]++;
         for (const [dr, dc] of [
           [-1, 0],
           [1, 0],
