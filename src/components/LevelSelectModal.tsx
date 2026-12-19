@@ -1,8 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { X, Star, Lock, CheckCircle2, Trophy, Clock } from 'lucide-react';
 import { LevelProgress } from '../engine/types';
-import { CAMPAIGNS, CAMPAIGN_LEVELS, getCampaignForLevel, type CampaignLevel, type CampaignTier } from '../data/levels';
-import { TWIST_BADGE_META } from '../data/twists';
+import { CAMPAIGNS, CAMPAIGN_LEVELS, getCampaignForLevel, getCampaignTierForLevel, type CampaignLevel, type CampaignTier } from '../data/levels';
+import { getPuzzleTwists, getTwistBadgeLabel, getTwistBadgeTitle, TWIST_BADGE_META } from '../data/twists';
+import { getPuzzleDoubleRegions, normalizeDoubleRegions } from '../engine/solver';
 import { getLevelDifficultyInfo } from '../engine/difficulty';
 
 interface LevelSelectModalProps {
@@ -27,7 +28,9 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
     if (!isOpen) return;
     const campaign = getCampaignForLevel(currentLevelId) ?? CAMPAIGNS[0];
     setSelectedCampaignId(campaign.id);
-    setSelectedTier(campaign.levels.find(level => level.id === currentLevelId)?.tier ?? 'Kitten');
+    const activeLvl = campaign.levels.find(level => level.id === currentLevelId);
+    const tierInfo = activeLvl ? getCampaignTierForLevel(campaign, activeLvl.levelNumber) : undefined;
+    setSelectedTier(tierInfo?.name ?? 'Kitten');
   }, [isOpen, currentLevelId]);
   useEffect(() => {
     if (!isOpen) return;
@@ -39,7 +42,10 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
 
   if (!isOpen) return null;
 
-  const filteredLevels = selectedCampaign.levels.filter(lvl => lvl.tier === selectedTier);
+  const activeTierInfo = selectedCampaign.tiers.find(t => t.name === selectedTier) ?? selectedCampaign.tiers[0];
+  const filteredLevels = selectedCampaign.levels.filter(
+    lvl => lvl.levelNumber >= activeTierInfo.startLevel && lvl.levelNumber <= activeTierInfo.endLevel
+  );
 
   const formatTime = (secs?: number) => {
     if (secs === undefined) return '--:--';
@@ -148,22 +154,26 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
             />
           </div>
         </div>
-        {/* Tier Tabs */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100/80 dark:bg-white/5 text-xs font-semibold overflow-x-auto no-scrollbar scroll-smooth">
+        {/* Tier Tabs (5 groups of 20 levels each) */}
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-100/80 dark:bg-white/5 text-xs font-semibold overflow-x-auto no-scrollbar scroll-smooth">
           {selectedCampaign.tiers.map((tier) => (
             <button
               key={tier.name}
               type="button"
               aria-pressed={selectedTier === tier.name}
+              title={`${tier.name}: Levels ${tier.startLevel}–${tier.endLevel} (${tier.gridSizes})`}
               onClick={() => setSelectedTier(tier.name)}
-              className={`py-1.5 px-3 rounded-xl transition-all flex items-center gap-1.5 shrink-0 ${
+              className={`py-1.5 px-2.5 rounded-xl transition-all flex items-center gap-1 shrink-0 ${
                 selectedTier === tier.name
                   ? 'bg-white dark:bg-amber-600 text-amber-900 dark:text-white shadow-sm font-bold'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
               }`}
             >
               <span aria-hidden="true" className="text-sm leading-none">{tier.badge}</span>
-              <span className="text-[11px] whitespace-nowrap">{tier.name}</span>
+              <span className="flex flex-col items-start leading-tight">
+                <span className="text-[11px] whitespace-nowrap">{tier.name}</span>
+                <span aria-hidden="true" className="text-[9px] font-mono opacity-70 leading-none">{tier.startLevel}–{tier.endLevel}</span>
+              </span>
             </button>
           ))}
         </div>
@@ -197,23 +207,31 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
                     <span className="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">
                       Level {lvl.levelNumber}
                     </span>
-                    {lvl.twist ? (
-                      <span
-                        data-testid={`level-twist-badge-${lvl.levelNumber}`}
-                        title={TWIST_BADGE_META[lvl.twist].title}
-                        className={`shrink-0 px-1.5 py-0.5 rounded border text-[9px] font-extrabold tracking-wider uppercase leading-none ${TWIST_BADGE_META[lvl.twist].badgeClass}`}
-                      >
-                        {TWIST_BADGE_META[lvl.twist].label}
-                      </span>
-                    ) : lvl.allowDisjointRegions && (
-                      <span
-                        data-testid={`level-disjoint-badge-${lvl.levelNumber}`}
-                        title="Contains one or more disjointed (split) territories"
-                        className="shrink-0 px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border border-violet-300/60 dark:border-violet-700/50 text-[9px] font-extrabold tracking-wider uppercase leading-none"
-                      >
-                        SPLIT
-                      </span>
-                    )}
+                    {(() => {
+                      const twists = getPuzzleTwists(lvl);
+                      const doubleCount = normalizeDoubleRegions(getPuzzleDoubleRegions(lvl)).length;
+                      if (twists.length > 0) {
+                        return twists.map((t, idx) => (
+                          <span
+                            key={t}
+                            data-testid={idx === 0 ? `level-twist-badge-${lvl.levelNumber}` : `level-twist-badge-${lvl.levelNumber}-${idx}`}
+                            title={getTwistBadgeTitle(t, doubleCount)}
+                            className={`shrink-0 px-1.5 py-0.5 rounded border text-[9px] font-extrabold tracking-wider uppercase leading-none ${TWIST_BADGE_META[t].badgeClass}`}
+                          >
+                            {getTwistBadgeLabel(t, doubleCount)}
+                          </span>
+                        ));
+                      }
+                      return lvl.allowDisjointRegions ? (
+                        <span
+                          data-testid={`level-disjoint-badge-${lvl.levelNumber}`}
+                          title="Contains one or more disjointed (split) territories"
+                          className="shrink-0 px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border border-violet-300/60 dark:border-violet-700/50 text-[9px] font-extrabold tracking-wider uppercase leading-none"
+                        >
+                          SPLIT
+                        </span>
+                      ) : null;
+                    })()}
                     {diffInfo?.isHard && (
                       <span
                         data-testid={`level-hard-badge-${lvl.levelNumber}`}

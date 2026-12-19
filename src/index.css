@@ -66,3 +66,199 @@
   0%, 100% { border-color: #fbbf24; opacity: 1; }
   50% { border-color: #f59e0b; opacity: 0.72; }
 }
+
+/* Cute & silly pet antics (applied to inner wrappers/groups, never the cell button) */
+.pet-antic-tilt,
+.pet-antic-hop,
+.pet-antic-spin,
+.pet-antic-shimmy,
+.pet-antic-boop,
+.pet-antic-snooze,
+.pet-celebrate {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.pet-antic-tilt { animation: pet-tilt 7.2s ease-in-out infinite; }
+.pet-antic-hop { animation: pet-hop 6.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+.pet-antic-spin { animation: pet-spin 8.4s ease-in-out infinite; }
+.pet-antic-shimmy { animation: pet-shimmy 6.4s ease-in-out infinite; }
+.pet-antic-boop { animation: pet-boop 7.6s ease-in-out infinite; }
+.pet-antic-snooze { animation: pet-snooze 7.0s ease-in-out infinite; }
+.pet-celebrate { animation: pet-celebrate 1.4s ease-in-out infinite; }
+
+@keyframes pet-tilt {
+  0%, 66%, 100% { transform: rotate(0deg) translateY(0); }
+  72% { transform: rotate(-14deg) translateY(-1px); }
+  80% { transform: rotate(-12deg) translateY(-1px); }
+  88% { transform: rotate(13deg) translateY(-1px); }
+  95% { transform: rotate(0deg) translateY(0); }
+}
+
+@keyframes pet-hop {
+  0%, 68%, 100% { transform: translateY(0) scale(1, 1); }
+  72% { transform: translateY(2px) scale(1.12, 0.86); }
+  78% { transform: translateY(-9px) scale(0.92, 1.12); }
+  84% { transform: translateY(1px) scale(1.08, 0.92); }
+  90% { transform: translateY(-6px) scale(0.95, 1.06); }
+  96% { transform: translateY(0) scale(1, 1); }
+}
+
+@keyframes pet-spin {
+  0%, 72%, 100% { transform: rotate(0deg) scale(1); }
+  77% { transform: rotate(-15deg) scale(0.94); }
+  89% { transform: rotate(368deg) scale(1.08); }
+  95% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes pet-shimmy {
+  0%, 68%, 100% { transform: translateX(0) rotate(0deg); }
+  72% { transform: translateX(-3px) rotate(-7deg); }
+  76% { transform: translateX(3px) rotate(7deg); }
+  80% { transform: translateX(-3px) rotate(-7deg); }
+  84% { transform: translateX(3px) rotate(7deg); }
+  88% { transform: translateX(-2px) rotate(-4deg); }
+  93% { transform: translateX(2px) rotate(4deg); }
+}
+
+@keyframes pet-boop {
+  0%, 68%, 100% { transform: scale(1) rotate(0deg); }
+  75% { transform: scale(1.18, 1.12) rotate(-5deg); }
+  82% { transform: scale(0.92, 1.06) rotate(4deg); }
+  89% { transform: scale(1.14, 1.08) rotate(0deg); }
+  95% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes pet-snooze {
+  0%, 60%, 100% { transform: scale(1, 1) rotate(0deg); }
+  70% { transform: scale(1.08, 0.92) rotate(-4deg); }
+  80% { transform: scale(0.96, 1.05) rotate(4deg); }
+  90% { transform: scale(1.06, 0.94) rotate(-2deg); }
+}
+
+@keyframes pet-celebrate {
+  0%, 100% { transform: translateY(0) rotate(-3deg) scale(1); }
+  25% { transform: translateY(-6px) rotate(5deg) scale(1.06); }
+  50% { transform: translateY(0) rotate(-4deg) scale(0.98, 1.02); }
+  75% { transform: translateY(-5px) rotate(4deg) scale(1.05); }
+}
+
+.pet-emote-float {
+  animation: pet-emote-float 7.2s ease-in-out infinite;
+}
+
+@keyframes pet-emote-float {
+  0%, 68%, 100% { opacity: 0; transform: translateY(4px) scale(0.6); }
+  75% { opacity: 1; transform: translateY(-3px) scale(1.05); }
+  86% { opacity: 0.95; transform: translateY(-10px) scale(1); }
+  94% { opacity: 0; transform: translateY(-15px) scale(0.75); }
+}
+
+/* Breed-specific SVG micro-animations */
+.pet-part-yuzu,
+.pet-part-tongue,
+.pet-part-gills-l,
+.pet-part-gills-r,
+.pet-part-bubble,
+.pet-part-frog-eyes,
+.pet-part-cheeks,
+.pet-part-ear-l,
+.pet-part-ear-r,
+.pet-part-whiskers,
+.pet-part-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.pet-part-yuzu { animation: pet-yuzu-bob 3.6s ease-in-out infinite; }
+.pet-part-tongue { animation: pet-tongue-wag 3.2s ease-in-out infinite; }
+.pet-part-gills-l { animation: pet-gill-l 2.8s ease-in-out infinite; }
+.pet-part-gills-r { animation: pet-gill-r 2.8s ease-in-out infinite; }
+.pet-part-bubble { animation: pet-bubble-rise 4.4s ease-in-out infinite; }
+.pet-part-frog-eyes { animation: pet-frog-dart 5.8s ease-in-out infinite; }
+.pet-part-cheeks { animation: pet-cheek-munch 3.0s ease-in-out infinite; }
+.pet-part-ear-l { animation: pet-ear-flick-l 6.5s ease-in-out infinite; }
+.pet-part-ear-r { animation: pet-ear-flick-r 7.1s ease-in-out infinite; }
+.pet-part-whiskers { animation: pet-whisker-twitch 5.2s ease-in-out infinite; }
+.pet-part-blink { animation: pet-slow-blink 5.5s ease-in-out infinite; }
+
+@keyframes pet-yuzu-bob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-2.5px) rotate(5deg); }
+}
+
+@keyframes pet-tongue-wag {
+  0%, 60%, 100% { transform: translateY(0) rotate(0deg); }
+  70% { transform: translateY(1.5px) rotate(8deg); }
+  80% { transform: translateY(0) rotate(-8deg); }
+  90% { transform: translateY(1.5px) rotate(5deg); }
+}
+
+@keyframes pet-gill-l {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-9deg); }
+}
+
+@keyframes pet-gill-r {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(9deg); }
+}
+
+@keyframes pet-bubble-rise {
+  0%, 100% { transform: translateY(0); opacity: 0.55; }
+  50% { transform: translateY(-6px); opacity: 0.9; }
+}
+
+@keyframes pet-frog-dart {
+  0%, 40%, 100% { transform: translateX(0); }
+  48%, 62% { transform: translateX(-2.5px); }
+  70%, 84% { transform: translateX(2.5px); }
+}
+
+@keyframes pet-cheek-munch {
+  0%, 60%, 100% { transform: scale(1, 1); }
+  70% { transform: scale(1.12, 0.93); }
+  80% { transform: scale(0.95, 1.06); }
+  90% { transform: scale(1.1, 0.94); }
+}
+
+@keyframes pet-ear-flick-l {
+  0%, 78%, 100% { transform: rotate(0deg); }
+  82% { transform: rotate(-14deg); }
+  86% { transform: rotate(2deg); }
+  90% { transform: rotate(-10deg); }
+}
+
+@keyframes pet-ear-flick-r {
+  0%, 80%, 100% { transform: rotate(0deg); }
+  84% { transform: rotate(14deg); }
+  88% { transform: rotate(-2deg); }
+  92% { transform: rotate(10deg); }
+}
+
+@keyframes pet-whisker-twitch {
+  0%, 76%, 100% { transform: rotate(0deg); }
+  81% { transform: rotate(3deg); }
+  86% { transform: rotate(-3deg); }
+  91% { transform: rotate(2deg); }
+}
+
+@keyframes pet-slow-blink {
+  0%, 84%, 100% { transform: scaleY(1); }
+  89%, 93% { transform: scaleY(0.18); }
+}
+
+/* Subtle decorative seasonal snowfall */
+@keyframes snow-fall {
+  0% { transform: translateY(-10vh) translateX(0); opacity: 0; }
+  12% { opacity: 0.75; }
+  88% { opacity: 0.65; }
+  100% { transform: translateY(105vh) translateX(18px); opacity: 0; }
+}
+
+.seasonal-flake {
+  animation-name: snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}

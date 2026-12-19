@@ -2,6 +2,34 @@ import { ThemePalette } from './types';
 
 // Distinct palettes for territories (up to 12 regions)
 export const REGION_PALETTES: Record<ThemePalette, string[]> = {
+  christmas: [
+    '#dc2626', // Santa Red (0)
+    '#0b5d2a', // Evergreen Pine (1)
+    '#ffd000', // Starlight Gold (2)
+    '#38bdf8', // Frost Tinsel (3)
+    '#0000c3', // Silent Night (4)
+    '#ffc3ff', // Sugar Plum (5)
+    '#00ffb4', // Peppermint Mint (6)
+    '#966900', // Gingerbread Gold (7)
+    '#787887', // Silver Bell (8)
+    '#ffb496', // Eggnog Peach (9)
+    '#691e3c', // Mulled Berry (10)
+    '#e100ff', // Ribbon Magenta (11)
+  ],
+  winter: [
+    '#0284c7', // Glacier Blue (0)
+    '#7ef9ff', // Frost Ice (1)
+    '#0b4f3c', // Alpine Pine (2)
+    '#d81b60', // Winter Berry (3)
+    '#e19600', // Hearth Amber (4)
+    '#ffe1ff', // Snow Blossom (5)
+    '#4bb400', // Northern Mint (6)
+    '#2d00b4', // Polar Indigo (7)
+    '#5a2d00', // Hot Cocoa (8)
+    '#b469ff', // Aurora Violet (9)
+    '#ffffc3', // Candlelight Cream (10)
+    '#878778', // Frosted Slate (11)
+  ],
   cozy: [
     '#ef4444', // Coral Red (0)
     '#0284c7', // Sky Cerulean (1)
@@ -90,6 +118,34 @@ export const REGION_PALETTES: Record<ThemePalette, string[]> = {
 
 // Approximate, friendly human-readable color names for each territory slot in each theme
 export const REGION_COLOR_NAMES: Record<ThemePalette, string[]> = {
+  christmas: [
+    'Santa Red',
+    'Evergreen Pine',
+    'Starlight Gold',
+    'Frost Tinsel',
+    'Silent Night',
+    'Sugar Plum',
+    'Peppermint Mint',
+    'Gingerbread Gold',
+    'Silver Bell',
+    'Eggnog Peach',
+    'Mulled Berry',
+    'Ribbon Magenta',
+  ],
+  winter: [
+    'Glacier Blue',
+    'Frost Ice',
+    'Alpine Pine',
+    'Winter Berry',
+    'Hearth Amber',
+    'Snow Blossom',
+    'Northern Mint',
+    'Polar Indigo',
+    'Hot Cocoa',
+    'Aurora Violet',
+    'Candlelight Cream',
+    'Frosted Slate',
+  ],
   cozy: [
     'Coral Red',
     'Sky Cerulean',

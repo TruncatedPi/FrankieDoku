@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { HintWindow } from './HintWindow';
 import { GameMode, PlayStyle, CatBreed, HintResult, PuzzleTwist, ThemePalette } from '../engine/types';
-import { TWIST_BADGE_META } from '../data/twists';
+import { getTwistBadgeLabel, getTwistBadgeTitle, TWIST_BADGE_META } from '../data/twists';
 import { getTerritoryInfo } from '../engine/palettes';
 import { Volume2, VolumeX, Settings, Heart, Calendar, Grid, Download, Users, RefreshCw, Sparkles, X, Moon, Sun } from 'lucide-react';
 import { CatIcon } from './CatIcon';
@@ -15,6 +15,9 @@ interface HeaderProps {
   isHardLevel?: boolean;
   isSuperHardLevel?: boolean;
   puzzleTwist?: PuzzleTwist;
+  puzzleTwists?: PuzzleTwist[];
+  doubleDenCount?: number;
+  petAnimations?: boolean;
   gridSize: number;
   hearts: number;
   maxHearts: number;
@@ -80,6 +83,9 @@ export const Header: React.FC<HeaderProps> = ({
   isHardLevel = false,
   isSuperHardLevel = false,
   puzzleTwist,
+  puzzleTwists,
+  doubleDenCount = 1,
+  petAnimations = true,
   gridSize,
   hearts,
   maxHearts,
@@ -100,9 +106,11 @@ export const Header: React.FC<HeaderProps> = ({
   onDismissHint,
 }) => {
   const [explanationHint, setExplanationHint] = useState<HintResult | null>(null);
+  const effectiveTwists = puzzleTwists && puzzleTwists.length > 0 ? puzzleTwists : puzzleTwist ? [puzzleTwist] : [];
+  const twistsKey = effectiveTwists.join(',');
   const statusRowRef = useRef<HTMLDivElement | null>(null);
   const modeTitleRef = useRef<HTMLSpanElement | null>(null);
-  const twistBadgeRef = useRef<HTMLSpanElement | null>(null);
+  const twistBadgeRef = useRef<HTMLDivElement | null>(null);
   const [compactSuperBadge, setCompactSuperBadge] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 480 : false
   );
@@ -154,7 +162,7 @@ export const Header: React.FC<HeaderProps> = ({
       observer?.disconnect();
       window.removeEventListener('resize', measureRoom);
     };
-  }, [gameMode, isSuperHardLevel, puzzleTwist, playStyle, levelNumber, levelName, gridSize]);
+  }, [gameMode, isSuperHardLevel, twistsKey, doubleDenCount, playStyle, levelNumber, levelName, gridSize]);
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60);
     const rem = secs % 60;
@@ -182,7 +190,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Brand Logo & Name */}
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-2xl bg-amber-100 dark:bg-amber-900/40 p-1 shadow-sm border border-amber-300/40 flex items-center justify-center">
-            <CatIcon breed={catBreed || 'frankie'} expression="happy" />
+            <CatIcon breed={catBreed || 'frankie'} expression="happy" animate={petAnimations} animationSeed={7} />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1 sm:gap-1.5 leading-none mb-0.5 min-w-0">
@@ -197,7 +205,7 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
             <span className="block truncate text-[10px] text-amber-700/80 dark:text-amber-300/80 font-medium">
-              100% Ad-Free & Cozy
+              {theme === 'christmas' ? '🎄 ' : theme === 'winter' ? '❄️ ' : ''}100% Ad-Free & Cozy
             </span>
           </div>
         </div>
@@ -317,15 +325,19 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Mode & Level name */}
             <div className="flex items-center gap-1.5 min-w-0">
               <span ref={modeTitleRef} className="font-bold text-slate-800 dark:text-slate-100 truncate max-w-[160px]">{getModeTitle()}</span>
-              {gameMode === 'campaign' && puzzleTwist && (
-                <span
-                  ref={twistBadgeRef}
-                  data-testid="header-twist-badge"
-                  title={TWIST_BADGE_META[puzzleTwist].title}
-                  className={`shrink-0 px-1.5 py-0.5 rounded border text-[9px] font-extrabold tracking-wider uppercase leading-none ${TWIST_BADGE_META[puzzleTwist].badgeClass}`}
-                >
-                  {TWIST_BADGE_META[puzzleTwist].label}
-                </span>
+              {gameMode === 'campaign' && effectiveTwists.length > 0 && (
+                <div ref={twistBadgeRef} className="flex items-center gap-1 shrink-0">
+                  {effectiveTwists.map((t, idx) => (
+                    <span
+                      key={t}
+                      data-testid={idx === 0 ? 'header-twist-badge' : `header-twist-badge-${idx}`}
+                      title={getTwistBadgeTitle(t, doubleDenCount)}
+                      className={`shrink-0 px-1.5 py-0.5 rounded border text-[9px] font-extrabold tracking-wider uppercase leading-none ${TWIST_BADGE_META[t].badgeClass}`}
+                    >
+                      {getTwistBadgeLabel(t, doubleDenCount)}
+                    </span>
+                  ))}
+                </div>
               )}
               {(gameMode === 'campaign' || gameMode === 'freeplay') && (isHardLevel || isSuperHardLevel) && (
                 <span

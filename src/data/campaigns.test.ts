@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { CAMPAIGNS, CAMPAIGN_LEVELS, LEVELS_PER_CAMPAIGN, defineCampaign, getCampaignForLevel, getNextCampaignLevel, getTierMilestone, type CampaignLevel } from './levels';
+import { CAMPAIGNS, CAMPAIGN_LEVELS, LEVELS_PER_CAMPAIGN, defineCampaign, getCampaignForLevel, getCampaignTierForLevel, getNextCampaignLevel, getTierMilestone, type CampaignLevel } from './levels';
 import { mapFingerprint } from '../../scripts/map-fingerprint';
 import { generateCampaignLevels } from '../../scripts/generate-campaign';
 import { validateMap } from '../../scripts/map-validator';
-import { analyzePuzzleDifficulty } from '../engine/difficulty';
+import { gridContainsHiddenShape } from '../../scripts/hidden-shapes';
+import { analyzePuzzleDifficulty, getLevelDifficultyInfo } from '../engine/difficulty';
 import { newGame } from '../engine/game';
-import { generateHint, getRegionCount, solvePuzzle } from '../engine/solver';
+import { generateHint, getPuzzleDoubleRegions, getRegionCount, solvePuzzle } from '../engine/solver';
 import type { PuzzleTwist } from '../engine/types';
 
 test('Campaign 1 remains exactly the original 100 released maps', () => {
@@ -26,7 +27,8 @@ test('every campaign has 100 consecutive levels and mirrors the original progres
       assert.equal(level.id, `level-${level.levelNumber}`);
       assert.ok(!ids.has(level.id)); ids.add(level.id);
       assert.equal(level.size, original.size, level.id);
-      assert.equal(level.tier, original.tier, level.id);
+      if (campaign.number < 10) assert.equal(level.tier, original.tier, level.id);
+      assert.ok(getCampaignTierForLevel(campaign, level.levelNumber), level.id);
       assert.equal(level.difficulty, original.difficulty, level.id);
       if (campaign.number > 1) assert.equal(level.mirrorsLevelId, original.id);
       assert.equal(getCampaignForLevel(level.id)?.id, campaign.id);
@@ -70,12 +72,13 @@ test('milestones and next-level lookup handle both campaign boundaries and shift
     assert.equal(milestone.nextCampaign?.id, next.id);
     assert.equal(milestone.nextLevelNumber, next.startLevel);
   }
-  const secondTier = getTierMilestone('level-110')!;
-  assert.equal(secondTier.completedTier.startLevel, 101);
-  assert.equal(secondTier.completedTier.endLevel, 110);
-  assert.equal(secondTier.nextTier?.startLevel, 111);
-  assert.equal(secondTier.nextLevelNumber, 111);
-  assert.equal(secondTier.isFinalCampaignComplete, false);
+  assert.equal(getTierMilestone('level-110'), null);
+  const firstTierEnd = getTierMilestone('level-120')!;
+  assert.equal(firstTierEnd.completedTier.startLevel, 101);
+  assert.equal(firstTierEnd.completedTier.endLevel, 120);
+  assert.equal(firstTierEnd.nextTier?.startLevel, 121);
+  assert.equal(firstTierEnd.nextLevelNumber, 121);
+  assert.equal(firstTierEnd.isFinalCampaignComplete, false);
   const final = getTierMilestone(CAMPAIGNS[CAMPAIGNS.length - 1].levels[99].id)!;
   assert.equal(final.completedCampaign.number, CAMPAIGNS.length);
   assert.equal(final.isFinalCampaignComplete, true);
@@ -89,7 +92,7 @@ test('pack registration rejects incomplete, misnumbered, or misplaced-tier data'
   assert.throws(() => defineCampaign(2, CAMPAIGNS[0].levels), /numbering/);
   assert.throws(() => defineCampaign(0, CAMPAIGNS[0].levels), /positive/);
   const levels = CAMPAIGNS[1].levels.map(level => ({ ...level }));
-  levels[0].tier = 'Legend';
+  levels[0].tier = 'Grandmaster';
   assert.throws(() => defineCampaign(2, levels), /wrong tier/);
 });
 test('the same authoring tool can create the next hundred-level pack without reused maps', () => {
@@ -98,8 +101,9 @@ test('the same authoring tool can create the next hundred-level pack without reu
   const pack = defineCampaign(number, levels);
   assert.equal(pack.startLevel, (number - 1) * LEVELS_PER_CAMPAIGN + 1);
   assert.equal(pack.endLevel, number * LEVELS_PER_CAMPAIGN);
+  assert.equal(pack.tiers.length, 5);
   assert.equal(pack.tiers[0].startLevel, pack.startLevel);
-  assert.equal(pack.tiers[8].endLevel, pack.endLevel);
+  assert.equal(pack.tiers[4].endLevel, pack.endLevel);
   const seen = new Set(CAMPAIGN_LEVELS.map(mapFingerprint));
   for (const [index, level] of levels.entries()) {
     assert.equal(level.size, CAMPAIGNS[0].levels[index].size);
@@ -164,6 +168,7 @@ test('Campaign 9 delivers a balanced 8-twist mixture (levels 801-900) where ever
     pillars: 0,
     anchors: 0,
     twin_den: 0,
+    hidden_shape: 0,
   };
 
   for (let i = 0; i < campaign9.levels.length; i++) {
@@ -233,5 +238,98 @@ test('Campaign 9 delivers a balanced 8-twist mixture (levels 801-900) where ever
     pillars: 12,
     anchors: 12,
     twin_den: 12,
+    hidden_shape: 0,
   });
+});
+
+test('Campaign 10 delivers wide feature counts, multi-feature combos, hidden shapes, and sparse super-hard anchors', () => {
+  const c10 = CAMPAIGNS.find(c => c.number === 10)!;
+  assert.ok(c10, 'Campaign 10 must be registered');
+  assert.equal(c10.levels.length, 100);
+  assert.equal(c10.tiers.length, 5);
+  for (const t of c10.tiers) {
+    assert.equal(t.endLevel - t.startLevel + 1, 20);
+  }
+
+  const pillarCounts = new Set<number>();
+  const splitCounts = new Set<number>();
+  const denCounts = new Set<number>();
+  let combos = 0;
+  let hiddenShapes = 0;
+  let anchorLevels = 0;
+
+  for (const level of c10.levels) {
+    const doubleSpec = getPuzzleDoubleRegions(level);
+    const regCountAll = getRegionCount(level.size, doubleSpec);
+    for (let r = 0; r < level.size; r++) {
+      for (let c = 0; c < level.size; c++) {
+        const reg = level.regions[r][c];
+        assert.ok(Number.isInteger(reg) && reg >= 0 && reg < regCountAll, `${level.id} (${r},${c}) has invalid region ${reg}`);
+      }
+    }
+    const dCnt = level.doubleRegions?.length ?? (level.doubleRegion !== undefined ? 1 : 0);
+    if (dCnt > 0) denCounts.add(dCnt);
+    if (level.blockedCells?.length) pillarCounts.add(level.blockedCells.length);
+    if ((level.twists?.length ?? 0) >= 2) combos++;
+
+    if (level.hiddenShape) {
+      hiddenShapes++;
+      assert.ok(
+        !(level.name ?? '').toLowerCase().includes(level.hiddenShape.toLowerCase()),
+        `${level.id} level name must not spoil hidden shape "${level.hiddenShape}"`
+      );
+      assert.ok(
+        gridContainsHiddenShape(level.regions, level.size, level.hiddenShape, level.blockedCells),
+        `${level.id} must preserve hidden shape "${level.hiddenShape}"`
+      );
+    }
+
+    if (level.givenCats?.length) {
+      anchorLevels++;
+      assert.ok(level.givenCats.length <= 2, `${level.id} must have at most 2 anchor cats`);
+      assert.equal(getLevelDifficultyInfo(level.id)?.isSuperHard, true, `${level.id} anchor level must be SUPER-HARD`);
+      for (let idx = 0; idx < level.givenCats.length; idx++) {
+        const subset = level.givenCats.filter((_, j) => j !== idx);
+        assert.ok(
+          solvePuzzle({ ...level, givenCats: subset.length ? subset : undefined }, 2).length >= 2,
+          `${level.id} anchor cat ${idx} must be essential`
+        );
+      }
+    }
+
+    if (level.allowDisjointRegions) {
+      const regCount = getRegionCount(level.size, doubleSpec);
+      const blockedSet = new Set((level.blockedCells ?? []).map(b => b.row * level.size + b.col));
+      let disjoint = 0;
+      for (let reg = 0; reg < regCount; reg++) {
+        let start = -1, cnt = 0;
+        for (let r = 0; r < level.size; r++) for (let c = 0; c < level.size; c++) {
+          if (!blockedSet.has(r * level.size + c) && level.regions[r][c] === reg) { start = r * level.size + c; cnt++; }
+        }
+        const seen = new Set([start]), q = [start];
+        for (let i = 0; i < q.length; i++) {
+          const r = Math.floor(q[i] / level.size), c = q[i] % level.size;
+          for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const nr = r + dr, nc = c + dc, key = nr * level.size + nc;
+            if (nr >= 0 && nc >= 0 && nr < level.size && nc < level.size && !blockedSet.has(key) && level.regions[nr][nc] === reg && !seen.has(key)) {
+              seen.add(key); q.push(key);
+            }
+          }
+        }
+        if (seen.size !== cnt) disjoint++;
+      }
+      splitCounts.add(disjoint);
+    }
+
+    // Both manual and autoCross initial boards must yield valid move-1 hints
+    assert.ok(generateHint(level, newGame(level, 'campaign', null, false).cells), `${level.id} manual hint`);
+    assert.ok(generateHint(level, newGame(level, 'campaign', null, true).cells), `${level.id} autoCross hint`);
+  }
+
+  assert.ok(combos >= 45, `Expected >= 45 combo levels, got ${combos}`);
+  assert.ok(hiddenShapes >= 20, `Expected >= 20 hidden shape levels, got ${hiddenShapes}`);
+  assert.ok(anchorLevels >= 4 && anchorLevels <= 8, `Expected 4-8 sparse anchor levels, got ${anchorLevels}`);
+  assert.ok(Math.max(...pillarCounts) >= 6 && pillarCounts.size >= 4, `Expected wide pillar count range`);
+  assert.ok(Math.max(...splitCounts) >= 5, `Expected >= 5 max split regions`);
+  assert.ok(denCounts.has(1) && denCounts.has(2) && denCounts.has(3), `Expected 1, 2, and 3+ twin dens`);
 });

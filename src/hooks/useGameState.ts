@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, useReducer } from 'react';
 import type { GameMode, InputMode, Puzzle, UserSettings, HintResult, TwoPlayerConfig } from '../engine/types';
-import { gameReducer, newGame, type CellAction } from '../engine/game';
-import { getSatisfiedUnits, generateHint } from '../engine/solver';
+import { applyAnchorAutoCross, gameReducer, newGame, type CellAction } from '../engine/game';
+import { getPuzzleDoubleRegions, getSatisfiedUnits, generateHint } from '../engine/solver';
 import { requestPuzzle } from '../engine/generation-client';
 import { CAMPAIGN_LEVELS, type CampaignLevel, getTierMilestone, getNextCampaignLevel, type TierMilestone } from '../data/levels';
 import { loadSettings, saveSettings, loadStats, saveStats, loadCampaignProgress, saveCampaignProgress,
@@ -11,11 +11,20 @@ import { sound } from '../utils/audio';
 
 export function useGameState() {
   const [settings, setSettings] = useState(loadSettings);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const [rawStats, setStats] = useState(loadStats);
   const [campaignProgress, setCampaignProgress] = useState(loadCampaignProgress);
   const [dailyProgress, setDailyProgress] = useState(loadDailyProgress);
   const [restored] = useState(loadSavedSession);
-  const [game, dispatch] = useReducer(gameReducer, restored, session => session ?? newGame(CAMPAIGN_LEVELS[0], 'campaign'));
+  const [game, dispatch] = useReducer(gameReducer, restored, session => {
+    if (!session) return newGame(CAMPAIGN_LEVELS[0], 'campaign', null, settings.autoCross);
+    if (session.history.length === 0 && settings.autoCross && session.puzzle.givenCats?.length) {
+      const nextCells = applyAnchorAutoCross(session.puzzle, session.cells);
+      if (nextCells !== session.cells) return { ...session, cells: nextCells };
+    }
+    return session;
+  });
   const [inputMode, setInputMode] = useState<InputMode>('mark');
   const [markColor, setMarkColor] = useState<'black' | 'red'>(() => {
     try {
@@ -114,7 +123,7 @@ export function useGameState() {
   const startGame = useCallback((puzzle: Puzzle, mode: GameMode, config: TwoPlayerConfig | null = null) => {
     pending.current?.abort(); pending.current = null;
     setIsGenerating(false); setGenerationError(null); setActiveHint(null);
-    dispatch({ type: 'start', game: newGame(puzzle, mode, config) });
+    dispatch({ type: 'start', game: newGame(puzzle, mode, config, settingsRef.current.autoCross) });
   }, []);
   const generate = async (request: { size?: number; date?: string; disjointCount?: number }, mode: GameMode, config: TwoPlayerConfig | null = null) => {
     pending.current?.abort();
@@ -148,7 +157,7 @@ export function useGameState() {
     const hint = generateHint(currentPuzzle, game.cells, settings.theme);
     if (hint) { setActiveHint(hint); dispatch({ type: 'hint', hint }); sound.playHint(); sound.triggerHaptic('medium'); }
   };
-  const satisfied = useMemo(() => getSatisfiedUnits(game.cells, currentPuzzle.size, currentPuzzle.regions, currentPuzzle.doubleRegion), [game.cells, currentPuzzle]);
+  const satisfied = useMemo(() => getSatisfiedUnits(game.cells, currentPuzzle.size, currentPuzzle.regions, getPuzzleDoubleRegions(currentPuzzle)), [game.cells, currentPuzzle]);
   const nextLevel = getNextCampaignLevel(currentPuzzle.id);
   const hasNextLevel = game.gameMode === 'campaign' && Boolean(nextLevel);
   const tierMilestone = useMemo(() => {
@@ -171,7 +180,15 @@ export function useGameState() {
     handleStartPattern: (puzzle: Puzzle) => startGame(puzzle, 'freeplay'),
     handleStartFreePlay: (size = 7, disjointCount = 0) => generate({ size, disjointCount }, 'freeplay'),
     handleStartTwoPlayer: (config: TwoPlayerConfig & { gridSize: number }) => generate({ size: config.gridSize }, 'twoplayer', config),
-    handleUpdateSettings: (partial: Partial<UserSettings>) => setSettings(prev => sanitizeSettings({ ...prev, ...partial })),
+    handleUpdateSettings: (partial: Partial<UserSettings>) => {
+      const prev = settingsRef.current;
+      const next = sanitizeSettings({ ...prev, ...partial });
+      if (partial.autoCross === true && !prev.autoCross) {
+        dispatch({ type: 'applyAnchorAutoCross' });
+      }
+      settingsRef.current = next;
+      setSettings(next);
+    },
     handleResetProgress: () => {
       setCampaignProgress({}); setDailyProgress({}); setStats({ ...DEFAULT_STATS, bestTimesBySize: {} });
       startGame(CAMPAIGN_LEVELS[0], 'campaign');

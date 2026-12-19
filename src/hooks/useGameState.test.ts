@@ -93,3 +93,21 @@ test('second campaign restores its map and records independent progress with fir
   assert.equal(api.campaignProgress['level-101'].completed, true);
   await act(async () => renderer.unmount());
 });
+
+test('anchor cats auto-place X marks with autoCross enabled and re-apply when toggled back on', async () => {
+  const anchorLevel = CAMPAIGNS[8].levels.find(l => l.id === 'level-806')!;
+  data.set('meowdoku_settings_v1', JSON.stringify({ ...DEFAULT_SETTINGS, soundEnabled: false, autoCross: true }));
+  saveSession(newGame(anchorLevel, 'campaign', null, false));
+  let api!: ReturnType<typeof useGameState>, renderer!: ReactTestRenderer;
+  function Harness() { api = useGameState(); return null; }
+  await act(async () => { renderer = create(createElement(Harness)); });
+  assert.ok(api.cells.some(c => c.state === 'mark' && !c.isBlocked), 'anchor auto-cross marks applied on restore');
+
+  await act(async () => { api.handleUpdateSettings({ autoCross: false }); });
+  await act(async () => { api.handleReset(); });
+  assert.equal(api.cells.filter(c => c.state === 'mark' && !c.isBlocked).length, 0);
+
+  await act(async () => { api.handleUpdateSettings({ autoCross: true }); });
+  assert.ok(api.cells.some(c => c.state === 'mark' && !c.isBlocked), 'anchor auto-cross marks applied when re-enabled');
+  await act(async () => renderer.unmount());
+});

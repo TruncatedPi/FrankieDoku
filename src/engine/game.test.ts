@@ -123,34 +123,44 @@ test('mark color placement, switching between black and red, and undo/redo', () 
   assert.equal(game.cells[1].markColor, 'red');
 });
 
-test('getTierMilestone identifies intermediate tier completion and final campaign completion', async () => {
+test('getTierMilestone identifies intermediate 5x20 tier completion and final campaign completion', async () => {
   const { getTierMilestone } = await import('../data/levels');
 
-  // Level 1: middle of Kitten tier -> not a milestone
+  // Former 9-tier boundaries (10, 25, 50) are no longer milestones
   assert.equal(getTierMilestone('level-1'), null);
+  assert.equal(getTierMilestone('level-10'), null);
+  assert.equal(getTierMilestone('level-25'), null);
+  assert.equal(getTierMilestone('level-50'), null);
 
-  // Level 10: end of Kitten tier -> completed Kitten, next is Playful
-  const m10 = getTierMilestone('level-10');
-  assert.ok(m10);
-  assert.equal(m10.isTierComplete, true);
-  assert.equal(m10.isFinalCampaignComplete, false);
-  assert.equal(m10.completedTier.name, 'Kitten');
-  assert.equal(m10.nextTier?.name, 'Playful');
-  assert.equal(m10.nextLevelNumber, 11);
+  // Level 20: end of Kitten tier (1-20) -> next is Playful (21-40)
+  const m20 = getTierMilestone('level-20');
+  assert.ok(m20);
+  assert.equal(m20.isTierComplete, true);
+  assert.equal(m20.isFinalCampaignComplete, false);
+  assert.equal(m20.completedTier.name, 'Kitten');
+  assert.equal(m20.nextTier?.name, 'Playful');
+  assert.equal(m20.nextLevelNumber, 21);
 
-  // Level 25: end of Playful tier -> completed Playful, next is Clever
-  const m25 = getTierMilestone('level-25');
-  assert.ok(m25);
-  assert.equal(m25.completedTier.name, 'Playful');
-  assert.equal(m25.nextTier?.name, 'Clever');
-  assert.equal(m25.nextLevelNumber, 26);
+  // Level 40: end of Playful tier -> next is Explorer
+  const m40 = getTierMilestone('level-40');
+  assert.ok(m40);
+  assert.equal(m40.completedTier.name, 'Playful');
+  assert.equal(m40.nextTier?.name, 'Explorer');
+  assert.equal(m40.nextLevelNumber, 41);
 
-  // Level 50: end of Master tier -> completed Master, next is Explorer
-  const m50 = getTierMilestone('level-50');
-  assert.ok(m50);
-  assert.equal(m50.completedTier.name, 'Master');
-  assert.equal(m50.nextTier?.name, 'Explorer');
-  assert.equal(m50.nextLevelNumber, 51);
+  // Level 60: end of Explorer tier -> next is Champion
+  const m60 = getTierMilestone('level-60');
+  assert.ok(m60);
+  assert.equal(m60.completedTier.name, 'Explorer');
+  assert.equal(m60.nextTier?.name, 'Champion');
+  assert.equal(m60.nextLevelNumber, 61);
+
+  // Level 80: end of Champion tier -> next is Grandmaster
+  const m80 = getTierMilestone('level-80');
+  assert.ok(m80);
+  assert.equal(m80.completedTier.name, 'Champion');
+  assert.equal(m80.nextTier?.name, 'Grandmaster');
+  assert.equal(m80.nextLevelNumber, 81);
 
   // Level 100: final level of Campaign 1, with Campaign 2 available.
   const m100 = getTierMilestone('level-100');
@@ -226,6 +236,47 @@ test('Campaign 9 pillars, twin_den, and anchors mechanics enforce locks, auto-cr
     }
   }
   assert.equal(anchorGame.isWon, true);
+});
+
+test('anchor cats auto-place X marks when autoCross is enabled and support multi-Twin-Den puzzles', async () => {
+  const { CAMPAIGN_LEVELS } = await import('../data/levels');
+  const { getAutoCrossCells } = await import('./solver');
+
+  // Anchor level with autoCross = true marks all cells invalidated by anchor cat
+  const anchorLevel = CAMPAIGN_LEVELS.find(l => l.id === 'level-806')!;
+  const given = anchorLevel.givenCats![0];
+  const withAuto = newGame(anchorLevel, 'campaign', null, true);
+  const withoutAuto = newGame(anchorLevel, 'campaign', null, false);
+  const expectedMarks = getAutoCrossCells(given.row, given.col, anchorLevel.size, anchorLevel.regions, withoutAuto.cells, anchorLevel.doubleRegion);
+  assert.ok(expectedMarks.length > 0);
+  for (const q of expectedMarks) {
+    assert.equal(withAuto.cells[q.row * anchorLevel.size + q.col].state, 'mark');
+    assert.equal(withoutAuto.cells[q.row * anchorLevel.size + q.col].state, 'empty');
+  }
+
+  // Enabling autoCross mid-game dispatches applyAnchorAutoCross without adding history
+  const applied = gameReducer(withoutAuto, { type: 'applyAnchorAutoCross' });
+  assert.equal(applied.history.length, 0);
+  for (const q of expectedMarks) {
+    assert.equal(applied.cells[q.row * anchorLevel.size + q.col].state, 'mark');
+  }
+
+  // Anchor cat inside a Twin Den must NOT cross remaining cells of that den
+  const twinAnchorPuzzle = {
+    ...CAMPAIGN_LEVELS.find(l => l.id === 'level-804')!,
+    givenCats: undefined as undefined,
+  };
+  const dReg = twinAnchorPuzzle.doubleRegion!;
+  const denPair = twinAnchorPuzzle.solution!.filter(q => twinAnchorPuzzle.regions[q.row][q.col] === dReg);
+  const withDenAnchor = newGame({ ...twinAnchorPuzzle, givenCats: [denPair[0]] }, 'campaign', null, true);
+  assert.equal(withDenAnchor.cells[denPair[1].row * twinAnchorPuzzle.size + denPair[1].col].state, 'empty');
+
+  // Multi-Twin-Den (Campaign 10 level-904) plays through to victory cleanly
+  const multiDenLevel = CAMPAIGN_LEVELS.find(l => l.id === 'level-904')!;
+  assert.ok(multiDenLevel.doubleRegions && multiDenLevel.doubleRegions.length >= 2);
+  let multiGame = newGame(multiDenLevel, 'campaign', null, true);
+  for (const q of multiDenLevel.solution!) multiGame = gameReducer(multiGame, move(q.row, q.col));
+  assert.equal(multiGame.isWon, true);
 });
 
 

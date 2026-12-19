@@ -1,9 +1,10 @@
 import type { Puzzle } from '../src/engine/types';
 
 /** Compare territory layouts independently of colors, rotation, and reflection. */
-export function mapFingerprint(puzzle: Pick<Puzzle, 'size' | 'regions' | 'blockedCells' | 'givenCats' | 'doubleRegion'>): string {
-  const { size, regions, blockedCells, givenCats, doubleRegion } = puzzle;
-  const hasExtras = Boolean(blockedCells?.length || givenCats?.length || doubleRegion !== undefined);
+export function mapFingerprint(puzzle: Pick<Puzzle, 'size' | 'regions' | 'blockedCells' | 'givenCats' | 'doubleRegion' | 'doubleRegions'>): string {
+  const { size, regions, blockedCells, givenCats, doubleRegion, doubleRegions } = puzzle;
+  const doubleSet = new Set<number>(doubleRegions?.length ? doubleRegions : doubleRegion !== undefined ? [doubleRegion] : []);
+  const hasExtras = Boolean(blockedCells?.length || givenCats?.length || doubleSet.size > 0);
   const blockedSet = blockedCells?.length ? new Set(blockedCells.map(b => b.row * size + b.col)) : null;
   const givenSet = givenCats?.length ? new Set(givenCats.map(g => g.row * size + g.col)) : null;
   const variants: string[] = [];
@@ -24,7 +25,7 @@ export function mapFingerprint(puzzle: Pick<Puzzle, 'size' | 'regions' | 'blocke
       if (!hasExtras) {
         normalized.push(id);
       } else {
-        const dbl = doubleRegion === region ? '*' : '';
+        const dbl = doubleSet.has(region) ? '*' : '';
         const giv = givenSet?.has(key) ? '!' : '';
         normalized.push(`${id}${dbl}${giv}`);
       }

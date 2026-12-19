@@ -187,3 +187,22 @@ test('CLI checks external maps, writes witnesses, and fails closed with meaningf
     rmdirSync(directory);
   }
 });
+
+test('independent validator and production validator enforce doubleRegions rules consistently', () => {
+  const level904 = CAMPAIGN_LEVELS.find(l => l.id === 'level-904')!;
+  assert.ok(level904.doubleRegions && level904.doubleRegions.length >= 2);
+  assert.equal(validateMap(level904).valid, true);
+  assert.equal(validatePuzzleIntegrity(level904).valid, true);
+
+  const conflictBoth = { ...level904, doubleRegion: 0 };
+  assert.equal(validateMap(conflictBoth).valid, false);
+  assert.equal(validatePuzzleIntegrity(conflictBoth).valid, false);
+
+  const duplicateEntry = { ...level904, doubleRegions: [0, 0] };
+  assert.equal(validateMap(duplicateEntry).valid, false);
+  assert.equal(validatePuzzleIntegrity(duplicateEntry).valid, false);
+
+  const outOfRange = { ...level904, doubleRegions: [0, 99] };
+  assert.equal(validateMap(outOfRange).valid, false);
+  assert.equal(validatePuzzleIntegrity(outOfRange).valid, false);
+});

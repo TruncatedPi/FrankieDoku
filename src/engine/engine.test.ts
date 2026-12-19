@@ -9,7 +9,7 @@ import {
   generateHint,
 } from './solver';
 import { countDisjointRegions, generateDailyPuzzle, generatePuzzle } from './generator';
-import { analyzeTerritoryIslands, getTerritoryPatternImage, selectTexturedRegions, REGION_PALETTES } from './palettes';
+import { analyzePaletteDistances, analyzeTerritoryIslands, getTerritoryPatternImage, selectTexturedRegions, REGION_PALETTES } from './palettes';
 import { CAMPAIGN_LEVELS, CAMPAIGNS, LEVELS_PER_CAMPAIGN } from '../data/levels';
 import { BoardCell, Puzzle } from './types';
 
@@ -131,4 +131,9 @@ test('textures split similar color pairs and leave half the regions solid', () =
   const selected = selectTexturedRegions(['#ff0000', '#00ff00', '#ff0001', '#00ff01']);
   assert.notEqual(selected.has(0), selected.has(2));
   assert.notEqual(selected.has(1), selected.has(3));
+});
+
+test('christmas and winter palettes maintain strong CIEDE2000 perceptual contrast', () => {
+  assert.ok(analyzePaletteDistances('christmas').minDeltaE00 >= 25);
+  assert.ok(analyzePaletteDistances('winter').minDeltaE00 >= 25);
 });

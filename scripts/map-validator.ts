@@ -15,12 +15,31 @@ export function validateMap(input: unknown, maxNodes = 1_000_000): MapValidation
   const fail = (message: string) => { result.errors.push(message); return result; };
   if (!Number.isSafeInteger(maxNodes) || maxNodes < 1) return fail('Invalid search budget');
   if (!input || typeof input !== 'object') return fail('Map must be an object');
-  const { size, regions, solution, allowDisjointRegions, blockedCells, givenCats, doubleRegion } = input as Puzzle;
+  const { size, regions, solution, allowDisjointRegions, blockedCells, givenCats, doubleRegion, doubleRegions } = input as Puzzle;
   if (!Number.isInteger(size) || size < 4 || size > 12) return fail('Size must be an integer from 4 to 12');
-  if (doubleRegion !== undefined && (!Number.isInteger(doubleRegion) || doubleRegion < 0 || doubleRegion >= size - 1)) {
-    return fail(`Invalid doubleRegion ${doubleRegion} for size ${size}`);
+  if (doubleRegion !== undefined && doubleRegions !== undefined) {
+    return fail('Cannot specify both doubleRegion and doubleRegions');
   }
-  const regionCount = doubleRegion !== undefined ? size - 1 : size;
+  const doubleSet = new Set<number>();
+  if (doubleRegion !== undefined) {
+    if (!Number.isInteger(doubleRegion) || doubleRegion < 0 || doubleRegion >= size - 1) {
+      return fail(`Invalid doubleRegion ${doubleRegion} for size ${size}`);
+    }
+    doubleSet.add(doubleRegion);
+  } else if (doubleRegions !== undefined) {
+    if (!Array.isArray(doubleRegions) || doubleRegions.length < 1 || doubleRegions.length > Math.floor(size / 2)) {
+      return fail(`Invalid doubleRegions length for size ${size}`);
+    }
+    const maxReg = size - doubleRegions.length;
+    for (const d of doubleRegions) {
+      if (!Number.isInteger(d) || d < 0 || d >= maxReg) {
+        return fail(`Invalid doubleRegions entry ${d} for size ${size}`);
+      }
+      if (doubleSet.has(d)) return fail(`Duplicate doubleRegions entry ${d}`);
+      doubleSet.add(d);
+    }
+  }
+  const regionCount = size - doubleSet.size;
   if (!Array.isArray(regions) || regions.length !== size ||
       Array.from(regions).some(row => !Array.isArray(row) || row.length !== size)) {
     return fail('Regions must be a square grid matching size');
@@ -51,7 +70,7 @@ export function validateMap(input: unknown, maxNodes = 1_000_000): MapValidation
     }
   }
   for (const [region, cells] of territories.entries()) {
-    const target = region === doubleRegion ? 2 : 1;
+    const target = doubleSet.has(region) ? 2 : 1;
     if (cells.length < target) return fail(`Region ${region} has fewer than ${target} cells`);
     const seen = new Set<number>();
     const pending = [cells[0]];
@@ -73,7 +92,7 @@ export function validateMap(input: unknown, maxNodes = 1_000_000): MapValidation
     a.row !== b.row && a.col !== b.col && (Math.abs(a.row - b.row) > 1 || Math.abs(a.col - b.col) > 1);
 
   const prePlaced: Coordinate[] = [];
-  const regNeeded = territories.map((_, region) => (region === doubleRegion ? 2 : 1));
+  const regNeeded = territories.map((_, region) => (doubleSet.has(region) ? 2 : 1));
   if (givenCats !== undefined) {
     if (!Array.isArray(givenCats) || givenCats.length === 0 || givenCats.length >= size) {
       return fail('givenCats must be a non-empty array smaller than size');
@@ -107,7 +126,7 @@ export function validateMap(input: unknown, maxNodes = 1_000_000): MapValidation
         }
         const reg = regions[q.row][q.col];
         regCounts[reg]++;
-        if (regCounts[reg] > (reg === doubleRegion ? 2 : 1) || solution.slice(0, i).some(p => !compatible(p, q))) {
+        if (regCounts[reg] > (doubleSet.has(reg) ? 2 : 1) || solution.slice(0, i).some(p => !compatible(p, q))) {
           result.errors.push(`Stored solution violates the rules at (${q.row},${q.col})`);
           break;
         }

@@ -80,7 +80,7 @@ test('campaign victory and replay keep best stars and increment attempts', async
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('meowdoku_stats_v1')!).gamesPlayed)).toBe(2);
 });
 
-for (const level of [CAMPAIGN_LEVELS[0], CAMPAIGN_LEVELS[9], CAMPAIGNS[0].levels[99], CAMPAIGNS[CAMPAIGNS.length - 1].levels[99]]) {
+for (const level of [CAMPAIGN_LEVELS[0], CAMPAIGN_LEVELS[19], CAMPAIGNS[0].levels[99], CAMPAIGNS[CAMPAIGNS.length - 1].levels[99]]) {
   test(`closing victory leaves the completed level ${level.levelNumber} visible with every placement`, async ({ page }) => {
     await page.addInitScript(game => localStorage.setItem('meowdoku_saved_session_v2', JSON.stringify(game)), newGame(level, 'campaign'));
     await page.goto('./');
@@ -227,11 +227,11 @@ test('mark toggle switches between black and red X and persists on placed marks'
 });
 
 test('campaign set completion popup announces completed set and next set', async ({ page }) => {
-  const level10 = CAMPAIGN_LEVELS[9]; // Level 10 (end of Kitten tier)
-  await page.addInitScript(game => localStorage.setItem('meowdoku_saved_session_v2', JSON.stringify(game)), newGame(level10, 'campaign'));
+  const level20 = CAMPAIGN_LEVELS[19]; // Level 20 (end of Kitten 1-20 tier)
+  await page.addInitScript(game => localStorage.setItem('meowdoku_saved_session_v2', JSON.stringify(game)), newGame(level20, 'campaign'));
   await page.goto('./');
 
-  for (const q of level10.solution!) {
+  for (const q of level20.solution!) {
     await page.locator(`[data-row="${q.row}"][data-col="${q.col}"]`).click({ button: 'right' });
   }
 
@@ -245,8 +245,8 @@ test('campaign set completion popup announces completed set and next set', async
   await expect(nextSetBtn).toBeVisible();
   await nextSetBtn.click();
 
-  // Level 11 is loaded
-  await expect(page.locator('[data-cell]')).toHaveCount(36); // 6x6
+  // Level 21 is loaded (7x7 = 49 cells)
+  await expect(page.locator('[data-cell]')).toHaveCount(49);
 });
 
 for (const [index, campaign] of CAMPAIGNS.slice(0, -1).entries()) {
@@ -295,6 +295,9 @@ test('campaign overlay switches packs, mirrors tier ranges, and follows the acti
   await overlay.getByRole('tab', { name: 'Campaign 2 (101–200)' }).press('Enter');
   await expect(overlay.getByRole('button', { name: /^Level 101\b/ })).toBeVisible();
   await expect(overlay.getByRole('button', { name: /^Level 1\b/ })).toHaveCount(0);
+  for (const tierName of ['Kitten', 'Playful', 'Explorer', 'Champion', 'Grandmaster']) {
+    await expect(overlay.getByRole('button', { name: tierName, exact: true })).toBeVisible();
+  }
   await overlay.getByRole('button', { name: 'Grandmaster', exact: true }).press('Enter');
   await expect(overlay.getByRole('button', { name: /^Level 200\b/ })).toBeVisible();
   await overlay.getByRole('button', { name: /^Level 191\b/ }).press('Enter');
@@ -308,14 +311,14 @@ test('campaign overlay switches packs, mirrors tier ranges, and follows the acti
 });
 
 test('Campaign 2 tier completion uses global numbering for its next tier', async ({ page }) => {
-  const level = CAMPAIGNS[1].levels[9];
+  const level = CAMPAIGNS[1].levels[19];
   await page.addInitScript(game => localStorage.setItem('meowdoku_saved_session_v2', JSON.stringify(game)), newGame(level, 'campaign'));
   await page.goto('./');
   for (const q of level.solution!) await page.locator(`[data-row="${q.row}"][data-col="${q.col}"]`).click({ button: 'right', force: true });
   await expect(page.getByText('Kitten Set Complete!')).toBeVisible();
-  await page.getByRole('button', { name: 'Start Playful Set (Level 111)' }).press('Enter');
-  await expect(page.locator('[data-cell]')).toHaveCount(36);
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('meowdoku_saved_session_v2')!).puzzle.id)).toBe('level-111');
+  await page.getByRole('button', { name: 'Start Playful Set (Level 121)' }).press('Enter');
+  await expect(page.locator('[data-cell]')).toHaveCount(49);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('meowdoku_saved_session_v2')!).puzzle.id)).toBe('level-121');
 });
 
 test('the last campaign celebrates its own hundred levels and offers Free Play', async ({ page }) => {
@@ -514,13 +517,62 @@ test('Campaign 9 twist levels render pillars, twin dens, and anchor cats cleanly
   await expect(victory).toBeVisible();
   await victory.getByRole('button', { name: 'Close', exact: true }).click();
 
-  // 3. Anchors (level-806): verify locked given cat stays placed when clicked
+  // 3. Anchors (level-806): verify locked given cat stays placed and auto-crosses X's when enabled
   await page.getByRole('button', { name: 'Levels', exact: true }).click();
   await overlay.getByRole('button', { name: /^Level 806\b/ }).click();
   await expect(page.getByTestId('header-twist-badge')).toHaveText('ANCHOR');
   const givenLoc = page.locator(`[data-row="${anchorLevel.givenCats![0].row}"][data-col="${anchorLevel.givenCats![0].col}"]`);
   await expect(givenLoc).toHaveAttribute('data-locked', 'true');
   await expect(givenLoc).toHaveAttribute('data-state', 'cat');
+  const autoMarkedCount = await page.locator('[data-cell][data-state="mark"]:not([data-blocked="true"])').count();
+  expect(autoMarkedCount).toBeGreaterThan(0);
   await givenLoc.click({ button: 'right', force: true });
   await expect(givenLoc).toHaveAttribute('data-state', 'cat');
+
+  // Turning off Auto-Place X's and resetting leaves anchor-adjacent cells empty
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: /Place No X's/i }).click();
+  await page.getByRole('button', { name: 'Close Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(page.locator('[data-cell][data-state="mark"]:not([data-blocked="true"])')).toHaveCount(0);
+});
+
+test('Campaign 10 multi-den combos, hidden shape reveal, seasonal themes, and pet animations toggle', async ({ page }) => {
+  const c10 = CAMPAIGNS.find(c => c.number === 10)!;
+  const multiDenLevel = c10.levels.find(l => l.id === 'level-904')!;
+  const shapeLevel = c10.levels.find(l => l.id === 'level-911')!;
+
+  await page.goto('./');
+  // Seasonal default active & pet animations enabled by default
+  await expect(page.locator('[data-pet-animated="true"]').first()).toBeVisible();
+  await expect(page.getByTestId('seasonal-overlay')).toBeVisible();
+
+  // Settings: verify Christmas & Winter themes selectable, and Pet Animations toggle disables animations
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Christmas/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Winter Frost/ })).toBeVisible();
+  await page.getByRole('button', { name: /Winter Frost/ }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('meowdoku_settings_v1')!).theme)).toBe('winter');
+
+  await page.getByTestId('toggle-pet-animations').uncheck();
+  await page.getByRole('button', { name: 'Close Settings', exact: true }).click();
+  await expect(page.locator('[data-pet-animated="true"]')).toHaveCount(0);
+  await expect(page.getByTestId('seasonal-overlay')).toHaveCount(0);
+
+  // Campaign 10 multi-Twin-Den combo level renders multiple 2x badges
+  await page.getByRole('button', { name: 'Levels', exact: true }).click();
+  const overlay = page.getByRole('dialog', { name: 'Campaign Levels' });
+  await overlay.getByRole('tab', { name: 'Campaign 10 (901–1000)' }).click();
+  await overlay.getByRole('button', { name: /^Level 904\b/ }).click();
+  await expect(page.getByTestId('twin-den-badge')).toHaveCount(multiDenLevel.doubleRegions!.length);
+
+  // Campaign 10 hidden shape level reveals discovered shape upon victory
+  await page.getByRole('button', { name: 'Levels', exact: true }).click();
+  await overlay.getByRole('button', { name: /^Level 911\b/ }).click();
+  for (const q of shapeLevel.solution!) {
+    await page.locator(`[data-row="${q.row}"][data-col="${q.col}"]`).click({ button: 'right' });
+  }
+  const victory = page.getByRole('dialog', { name: 'Victory Celebration' });
+  await expect(victory).toBeVisible();
+  await expect(page.getByTestId('victory-hidden-shape')).toContainText(shapeLevel.hiddenShape!);
 });

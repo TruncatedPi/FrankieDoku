@@ -2,21 +2,25 @@ import type { UserSettings, LevelProgress, DailyProgress, GameStats, Move, TwoPl
 import type { GameSession } from '../engine/game';
 import { evaluateGame } from '../engine/game';
 import { validatePuzzleIntegrity } from '../engine/solver';
-import { validDateKey } from './dates';
+import { getSeasonalDefaultTheme, validDateKey } from './dates';
 
 const SETTINGS_KEY = 'meowdoku_settings_v1';
 const CAMPAIGN_KEY = 'meowdoku_campaign_v1';
 const DAILY_KEY = 'meowdoku_daily_v1';
 const STATS_KEY = 'meowdoku_stats_v1';
 const SAVED_GAME_KEY = 'meowdoku_saved_session_v2';
-export const DEFAULT_SETTINGS: UserSettings = {
-  gridLineColor: "black", territoryPatterns: true, spotlightSize: 'medium',
-  soundEnabled: true, hapticsEnabled: true, volume: 0.6, playStyle: 'classic',
-  autoCross: true, highlightConflicts: true, dimCompleted: true, catBreed: 'frankie', theme: 'cozy', darkMode: false,
-};
+export function getDefaultSettings(date = new Date()): UserSettings {
+  return {
+    gridLineColor: "black", territoryPatterns: true, spotlightSize: 'medium',
+    soundEnabled: true, hapticsEnabled: true, volume: 0.6, playStyle: 'classic',
+    autoCross: true, highlightConflicts: true, dimCompleted: true, catBreed: 'frankie',
+    theme: getSeasonalDefaultTheme(date), themeCustomized: false, petAnimations: true, darkMode: false,
+  };
+}
+export const DEFAULT_SETTINGS: UserSettings = getDefaultSettings();
 export const DEFAULT_STATS: GameStats = { gamesPlayed: 0, gamesWon: 0, currentDailyStreak: 0, maxDailyStreak: 0, bestTimesBySize: {} };
 const breeds = ['frankie', 'frankie_reimagined', 'capybara', 'shiba', 'axolotl', 'frog', 'hamster', 'orange_tabby', 'calico', 'tuxedo', 'siamese', 'black_cat', 'gray_fluff'];
-const themes = ['cozy', 'pastel', 'matcha', 'lavender', 'midnight', 'ocean'];
+const themes = ['christmas', 'winter', 'cozy', 'pastel', 'matcha', 'lavender', 'midnight', 'ocean'];
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 function read(key: string): unknown {
@@ -26,16 +30,29 @@ function write(key: string, value: unknown) {
   try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); }
   catch { /* Storage may be unavailable or full; keep the active game playable. */ }
 }
-export function sanitizeSettings(value: unknown): UserSettings {
-  const result = { ...DEFAULT_SETTINGS };
+export function sanitizeSettings(value: unknown, date = new Date()): UserSettings {
+  const result = getDefaultSettings(date);
   if (!record(value)) return result;
-  for (const key of ['soundEnabled', 'hapticsEnabled', 'autoCross', 'highlightConflicts', 'dimCompleted', 'territoryPatterns'] as const) {
+  for (const key of ['soundEnabled', 'hapticsEnabled', 'autoCross', 'highlightConflicts', 'dimCompleted', 'territoryPatterns', 'petAnimations'] as const) {
     if (typeof value[key] === 'boolean') result[key] = value[key];
   }
   if (typeof value.volume === 'number' && Number.isFinite(value.volume)) result.volume = Math.max(0, Math.min(1, value.volume));
   if (value.playStyle === 'classic' || value.playStyle === 'zen') result.playStyle = value.playStyle;
   if (breeds.includes(value.catBreed as string)) result.catBreed = value.catBreed as UserSettings['catBreed'];
-  if (themes.includes(value.theme as string)) result.theme = value.theme as UserSettings['theme'];
+  if (typeof value.themeCustomized === 'boolean') {
+    result.themeCustomized = value.themeCustomized;
+    if (value.themeCustomized && themes.includes(value.theme as string)) {
+      result.theme = value.theme as UserSettings['theme'];
+    } else {
+      result.theme = getSeasonalDefaultTheme(date);
+    }
+  } else if (themes.includes(value.theme as string) && value.theme !== 'cozy') {
+    result.theme = value.theme as UserSettings['theme'];
+    result.themeCustomized = true;
+  } else {
+    result.theme = getSeasonalDefaultTheme(date);
+    result.themeCustomized = false;
+  }
   if (typeof value.darkMode === 'boolean') {
     result.darkMode = value.darkMode;
   } else if (value.theme === 'midnight') {
@@ -47,7 +64,7 @@ export function sanitizeSettings(value: unknown): UserSettings {
   }
   return result;
 }
-export const loadSettings = () => sanitizeSettings(read(SETTINGS_KEY));
+export const loadSettings = (date = new Date()) => sanitizeSettings(read(SETTINGS_KEY), date);
 export const saveSettings = (settings: UserSettings) => write(SETTINGS_KEY, settings);
 export function loadCampaignProgress(): Record<string, LevelProgress> {
   const saved = read(CAMPAIGN_KEY), result: Record<string, LevelProgress> = {};

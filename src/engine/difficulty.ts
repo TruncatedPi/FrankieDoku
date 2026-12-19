@@ -1,5 +1,5 @@
 import { BoardCell, Coordinate, Puzzle } from './types';
-import { getRegionCount, getRegionNeeded, isValidPlacement, solvePuzzle, hasValidPair } from './solver';
+import { getRegionCount, getRegionNeeded, getPuzzleDoubleRegions, isDoubleRegion, isValidPlacement, solvePuzzle, hasValidPair } from './solver';
 import { CAMPAIGNS, getCampaignForLevel } from '../data/levels';
 
 export interface PuzzleDifficultyMetrics {
@@ -65,7 +65,8 @@ const metricsCache = new WeakMap<Puzzle, PuzzleDifficultyMetrics>();
 export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics {
   const cached = metricsCache.get(puzzle);
   if (cached) return cached;
-  const { size, regions, blockedCells, givenCats, doubleRegion } = puzzle;
+  const { size, regions, blockedCells, givenCats } = puzzle;
+  const doubleRegion = getPuzzleDoubleRegions(puzzle);
   const regionCount = getRegionCount(size, doubleRegion);
   const blockedSet = new Set((blockedCells ?? []).map((b) => b.row * size + b.col));
   const givenSet = new Set((givenCats ?? []).map((g) => g.row * size + g.col));
@@ -101,7 +102,7 @@ export function analyzePuzzleDifficulty(puzzle: Puzzle): PuzzleDifficultyMetrics
   }
 
   const minRegionSize = Math.min(
-    ...regionSizes.map((cnt, reg) => (reg === doubleRegion ? Math.ceil(cnt / 2) : cnt))
+    ...regionSizes.map((cnt, reg) => (isDoubleRegion(reg, doubleRegion) ? Math.ceil(cnt / 2) : cnt))
   );
 
   let nakedSingleSteps = 0;

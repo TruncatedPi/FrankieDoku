@@ -15,7 +15,20 @@ import { RotateCcw, HeartOff, Users } from 'lucide-react';
 import { CatIcon } from './components/CatIcon';
 import { FreePlayModal } from './components/FreePlayModal';
 import { getLevelDifficultyInfo, getPuzzleDifficultyInfo } from './engine/difficulty';
+import { getPuzzleDoubleRegions, normalizeDoubleRegions } from './engine/solver';
+import { getPuzzleTwists } from './data/twists';
 import { countDisjointRegions } from './engine/generator';
+
+const SEASONAL_FLAKES = [
+  { left: '6%', size: 12, delay: '0s', duration: '11s', symbol: '❄' },
+  { left: '16%', size: 10, delay: '-3s', duration: '14s', symbol: '✦' },
+  { left: '28%', size: 13, delay: '-7s', duration: '12s', symbol: '❄' },
+  { left: '42%', size: 9, delay: '-2s', duration: '15s', symbol: '•' },
+  { left: '56%', size: 14, delay: '-5s', duration: '13s', symbol: '❄' },
+  { left: '68%', size: 10, delay: '-9s', duration: '11.5s', symbol: '✦' },
+  { left: '79%', size: 12, delay: '-4s', duration: '14.5s', symbol: '❄' },
+  { left: '91%', size: 11, delay: '-1s', duration: '12.5s', symbol: '•' },
+];
 
 export function App() {
   const {
@@ -104,8 +117,44 @@ export function App() {
       ? ((currentPlayer === 1 ? twoPlayerConfig.player1Breed : twoPlayerConfig.player2Breed) as CatBreed)
       : settings.catBreed;
 
+  const pageBgClass =
+    settings.theme === 'christmas'
+      ? 'from-[#fff7f5] via-[#fdf3f0] to-[#edf7f0] dark:from-[#12221a] dark:via-[#171622] dark:to-[#221218]'
+      : settings.theme === 'winter'
+      ? 'from-[#f0f7ff] via-[#eaf3fc] to-[#e4eef9] dark:from-[#0f172a] dark:via-[#131d33] dark:to-[#171c2e]'
+      : 'from-[#fdf8f4] to-[#fbf1e8] dark:from-[#1a1926] dark:to-[#12111a]';
+  const showSeasonalOverlay = settings.theme === 'christmas' || settings.theme === 'winter';
+  const doubleDenCount = normalizeDoubleRegions(getPuzzleDoubleRegions(currentPuzzle)).length;
+
   return (
-    <div className="min-h-screen min-h-[100dvh] w-full flex flex-col justify-start overflow-x-hidden overflow-y-auto bg-gradient-to-b from-[#fdf8f4] to-[#fbf1e8] dark:from-[#1a1926] dark:to-[#12111a] text-slate-800 dark:text-slate-100 font-bubble transition-colors duration-300 pt-[max(0.5rem,calc(env(safe-area-inset-top)+0.25rem))] pb-[max(0.5rem,calc(env(safe-area-inset-bottom)+0.25rem))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <div className={`relative min-h-screen min-h-[100dvh] w-full flex flex-col justify-start overflow-x-hidden overflow-y-auto bg-gradient-to-b ${pageBgClass} text-slate-800 dark:text-slate-100 font-bubble transition-colors duration-300 pt-[max(0.5rem,calc(env(safe-area-inset-top)+0.25rem))] pb-[max(0.5rem,calc(env(safe-area-inset-bottom)+0.25rem))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}>
+      {showSeasonalOverlay && settings.petAnimations && (
+        <div
+          aria-hidden="true"
+          data-testid="seasonal-overlay"
+          className="pointer-events-none fixed inset-0 overflow-hidden z-0 select-none"
+        >
+          {SEASONAL_FLAKES.map((flake, i) => (
+            <span
+              key={i}
+              className={`seasonal-flake absolute top-0 ${
+                settings.theme === 'christmas'
+                  ? i % 3 === 0 ? 'text-rose-400/50 dark:text-amber-300/45' : 'text-emerald-600/30 dark:text-sky-100/40'
+                  : 'text-sky-500/40 dark:text-cyan-200/40'
+              }`}
+              style={{
+                left: flake.left,
+                fontSize: `${flake.size}px`,
+                animationDelay: flake.delay,
+                animationDuration: flake.duration,
+              }}
+            >
+              {flake.symbol}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="relative z-10 flex flex-col flex-1 w-full">
       {/* Header */}
       <Header
         gameMode={gameMode}
@@ -126,7 +175,9 @@ export function App() {
               ? getPuzzleDifficultyInfo(currentPuzzle).isSuperHard
               : false
         }
-        puzzleTwist={gameMode === 'campaign' ? currentPuzzle.twist : undefined}
+        puzzleTwists={gameMode === 'campaign' ? getPuzzleTwists(currentPuzzle) : []}
+        doubleDenCount={doubleDenCount}
+        petAnimations={settings.petAnimations}
         gridSize={currentPuzzle.size}
         hearts={hearts}
         maxHearts={maxHearts}
@@ -183,6 +234,7 @@ export function App() {
           gridLineColor={settings.gridLineColor}
           territoryPatterns={settings.territoryPatterns}
           spotlightSize={settings.spotlightSize}
+          petAnimations={settings.petAnimations}
           satisfiedRows={satisfiedRows}
           satisfiedCols={satisfiedCols}
           satisfiedRegions={satisfiedRegions}
@@ -268,6 +320,9 @@ export function App() {
         onClose={() => setDismissedVictorySessionId(sessionId)}
         catBreed={activeBreed}
         tierMilestone={tierMilestone}
+        theme={settings.theme}
+        petAnimations={settings.petAnimations}
+        hiddenShape={currentPuzzle.hiddenShape}
         onEnterFreePlay={() => {
           handleStartFreePlay(7);
           setIsFreePlayOpen(true);
@@ -326,6 +381,7 @@ export function App() {
         isOpen={isInstallOpen}
         onClose={() => setIsInstallOpen(false)}
       />
+      </div>
     </div>
   );
 }

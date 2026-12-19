@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { BoardCell, CatBreed, HintInvolvedCell, HintResult, InputMode, Puzzle, SpotlightSize, ThemePalette } from '../engine/types';
 import { CatIcon } from './CatIcon';
 import { Sparkles, Eye, X, Lock } from 'lucide-react';
-import { getRegionCount } from '../engine/solver';
+import { getPuzzleDoubleRegions, getRegionCount, isDoubleRegion, normalizeDoubleRegions } from '../engine/solver';
 import {
   REGION_PALETTES,
   REGION_COLOR_NAMES,
@@ -30,6 +30,7 @@ interface BoardProps {
   gridLineColor?: 'black' | 'white';
   territoryPatterns?: boolean;
   spotlightSize?: SpotlightSize;
+  petAnimations?: boolean;
 }
 
 export const Board: React.FC<BoardProps> = ({
@@ -50,6 +51,7 @@ export const Board: React.FC<BoardProps> = ({
   gridLineColor = 'black',
   territoryPatterns = true,
   spotlightSize = 'medium',
+  petAnimations = true,
 }) => {
   const SPOTLIGHT_PRESETS: Record<SpotlightSize, { chip: string; badge: string; boardOffsetPx: number }> = {
     small: { chip: 'h-7 min-w-[28px] px-1 rounded-lg', badge: 'text-[9px] px-0.5', boardOffsetPx: 272 },
@@ -61,7 +63,9 @@ export const Board: React.FC<BoardProps> = ({
   const gridRef = useRef<HTMLDivElement>(null);
   const lineColor = gridLineColor === 'white' ? '#ffffff' : '#000000';
   const size = puzzle.size;
-  const regionCount = getRegionCount(size, puzzle.doubleRegion);
+  const doubleSpec = getPuzzleDoubleRegions(puzzle);
+  const doubleList = useMemo(() => normalizeDoubleRegions(doubleSpec), [puzzle.doubleRegion, puzzle.doubleRegions]);
+  const regionCount = getRegionCount(size, doubleSpec);
   const palette = REGION_PALETTES[theme] || REGION_PALETTES.cozy;
   const colorNames = REGION_COLOR_NAMES[theme] || REGION_COLOR_NAMES.cozy;
   const texturedRegions = useMemo(() => selectTexturedRegions(palette.slice(0, regionCount)), [palette, regionCount]);
@@ -88,13 +92,19 @@ export const Board: React.FC<BoardProps> = ({
     return counts;
   }, [cells, regionCount]);
 
-  const twinDenAnchorKey = useMemo(() => {
-    if (puzzle.doubleRegion === undefined) return null;
+  const twinDenAnchorKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (doubleList.length === 0) return keys;
+    const found = new Set<number>();
     for (const c of cells) {
-      if (!c.isBlocked && c.region === puzzle.doubleRegion) return `${c.row},${c.col}`;
+      if (!c.isBlocked && !found.has(c.region) && doubleList.includes(c.region)) {
+        found.add(c.region);
+        keys.add(`${c.row},${c.col}`);
+        if (found.size === doubleList.length) break;
+      }
     }
-    return null;
-  }, [cells, puzzle.doubleRegion]);
+    return keys;
+  }, [cells, doubleList]);
 
   const involvedMap = useMemo(() => {
     const map = new Map<string, HintInvolvedCell>();
@@ -311,8 +321,8 @@ export const Board: React.FC<BoardProps> = ({
             const reg = cell.region;
             const isBlocked = Boolean(cell.isBlocked);
             const isLocked = Boolean(cell.isLocked);
-            const isDoubleDen = !isBlocked && puzzle.doubleRegion === reg;
-            const isTwinAnchor = twinDenAnchorKey === `${cell.row},${cell.col}`;
+            const isDoubleDen = !isBlocked && isDoubleRegion(reg, doubleSpec);
+            const isTwinAnchor = twinDenAnchorKeys.has(`${cell.row},${cell.col}`);
             const bgCol = palette[reg % palette.length];
             const patternImage = !isBlocked && territoryPatterns && texturedRegions.has(reg) ? getTerritoryPatternImage(reg) : undefined;
             const isDisjointTerritory = !isBlocked && (islandCounts[reg] ?? 1) > 1;
@@ -468,10 +478,11 @@ export const Board: React.FC<BoardProps> = ({
                   </div>
                 )}
 
-                {/* Twin Den 2x Indicator on top-leftmost cell of the double territory */}
+                {/* Twin Den 2x Indicator on top-leftmost cell of each double territory */}
                 {isTwinAnchor && (
                   <span
                     data-testid="twin-den-badge"
+                    data-twin-den-region={reg}
                     aria-hidden="true"
                     className={`absolute top-0.5 left-0.5 z-20 rounded bg-amber-950/85 text-amber-300 border border-amber-400/70 font-extrabold leading-none pointer-events-none ${
                       isLargeGrid ? 'text-[8px] px-0.5 py-[1px]' : 'text-[9px] px-1 py-[1px]'
@@ -492,6 +503,8 @@ export const Board: React.FC<BoardProps> = ({
                       breed={cell.player && playerBreeds ? playerBreeds[cell.player] : catBreed}
                       hasConflict={Boolean((cell.hasConflict && highlightConflicts) || isConflictInvolved)}
                       expression={cell.hasConflict || isConflictInvolved ? 'shocked' : 'happy'}
+                      animate={petAnimations}
+                      animationSeed={cell.row * size + cell.col}
                     />
                     {isLocked && (
                       <span
@@ -597,7 +610,7 @@ export const Board: React.FC<BoardProps> = ({
             const name = colorNames[reg % colorNames.length];
             const islands = islandCounts[reg] ?? 1;
             const squares = cellCounts[reg] ?? 0;
-            const isDoubleDen = puzzle.doubleRegion === reg;
+            const isDoubleDen = isDoubleRegion(reg, doubleSpec);
             const placedInReg = regionCatsCount[reg] ?? 0;
             const isSatisfied = satisfiedRegions.has(reg);
             const isActive = spotlightRegion === reg;

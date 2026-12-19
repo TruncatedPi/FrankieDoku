@@ -1,4 +1,10 @@
-import type { DailyProgress } from '../engine/types';
+import type { DailyProgress, ThemePalette } from '../engine/types';
+
+export function getSeasonalDefaultTheme(date = new Date()): ThemePalette {
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  return month === 12 && day < 26 ? 'christmas' : 'winter';
+}
 
 export function localDateKey(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

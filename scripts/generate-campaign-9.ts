@@ -22,6 +22,7 @@ const TWIST_NAME_PREFIX: Record<PuzzleTwist, string> = {
   pillars: 'Stone Pillars',
   anchors: 'Anchor Watch',
   twin_den: 'Twin Den',
+  hidden_shape: 'Secret Shape',
 };
 
 // Exact counts: equal_area: 13, symmetric: 13, no_gimme: 13, labyrinth: 13,
@@ -49,6 +50,7 @@ export function buildTwistSchedule(): PuzzleTwist[] {
     pillars: 11,
     anchors: 11,
     twin_den: 11,
+    hidden_shape: 0,
   };
 
   const order: PuzzleTwist[] = [
@@ -1031,6 +1033,8 @@ function buildCandidateForTwist(twist: PuzzleTwist, size: number, seed: number, 
       return buildAnchorsPuzzle(size, seed, pos);
     case 'twin_den':
       return buildTwinDenPuzzle(size, seed, pos);
+    default:
+      return null;
   }
 }
 

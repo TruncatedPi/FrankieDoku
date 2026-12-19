@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { Trophy, Clock, Heart, ArrowRight, RotateCcw, Sparkles, Crown, Play } from 'lucide-react';
-import { CatBreed } from '../engine/types';
+import { CatBreed, ThemePalette } from '../engine/types';
 import { CatIcon } from './CatIcon';
 import type { TierMilestone } from '../data/levels';
 import { isWithinBoardTapGuard } from '../utils/interactionGuard';
@@ -20,6 +20,9 @@ interface VictoryModalProps {
   catBreed: CatBreed;
   tierMilestone?: TierMilestone | null;
   onEnterFreePlay?: () => void;
+  theme?: ThemePalette;
+  petAnimations?: boolean;
+  hiddenShape?: string;
 }
 
 export const VictoryModal: React.FC<VictoryModalProps> = ({
@@ -36,6 +39,9 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   catBreed,
   tierMilestone = null,
   onEnterFreePlay,
+  theme,
+  petAnimations = true,
+  hiddenShape,
 }) => {
   const armedButtonRef = useRef<HTMLButtonElement | null>(null);
   const guardUntilRef = useRef<number>(0);
@@ -44,6 +50,12 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
     armedButtonRef.current = null;
     if (isOpen) {
       guardUntilRef.current = isWithinBoardTapGuard(1000) ? Date.now() + 550 : 0;
+      const seasonalColors =
+        theme === 'christmas'
+          ? ['#dc2626', '#16a34a', '#ffd000', '#ffffff', '#ef4444', '#0b5d2a']
+          : theme === 'winter'
+          ? ['#0284c7', '#7ef9ff', '#e0f2fe', '#a855f7', '#ffffff', '#38bdf8']
+          : null;
       if (tierMilestone?.isFinalCampaignComplete) {
         // Grand celebration for completing a 100-level campaign
         confetti({
@@ -51,7 +63,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           particleCount: 120,
           spread: 90,
           origin: { y: 0.5 },
-          colors: ['#f59e0b', '#ec4899', '#3b82f6', '#10b981', '#fbbf24', '#8b5cf6'],
+          colors: seasonalColors ?? ['#f59e0b', '#ec4899', '#3b82f6', '#10b981', '#fbbf24', '#8b5cf6'],
         });
         const timer = setTimeout(() => {
           confetti({
@@ -60,7 +72,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             angle: 60,
             spread: 60,
             origin: { x: 0.1, y: 0.6 },
-            colors: ['#f59e0b', '#ec4899', '#3b82f6', '#fbbf24'],
+            colors: seasonalColors ?? ['#f59e0b', '#ec4899', '#3b82f6', '#fbbf24'],
           });
           confetti({
             disableForReducedMotion: true,
@@ -68,7 +80,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             angle: 120,
             spread: 60,
             origin: { x: 0.9, y: 0.6 },
-            colors: ['#10b981', '#3b82f6', '#8b5cf6', '#fbbf24'],
+            colors: seasonalColors ?? ['#10b981', '#3b82f6', '#8b5cf6', '#fbbf24'],
           });
         }, 250);
         return () => clearTimeout(timer);
@@ -79,7 +91,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           particleCount: 100,
           spread: 80,
           origin: { y: 0.6 },
-          colors: ['#fb923c', '#f43f5e', '#38bdf8', '#4ade80', '#facc15', '#a855f7'],
+          colors: seasonalColors ?? ['#fb923c', '#f43f5e', '#38bdf8', '#4ade80', '#facc15', '#a855f7'],
         });
       } else {
         // Standard level victory confetti
@@ -88,11 +100,11 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           particleCount: 70,
           spread: 65,
           origin: { y: 0.6 },
-          colors: ['#fb923c', '#f43f5e', '#38bdf8', '#4ade80', '#facc15'],
+          colors: seasonalColors ?? ['#fb923c', '#f43f5e', '#38bdf8', '#4ade80', '#facc15'],
         });
       }
     }
-  }, [isOpen, tierMilestone]);
+  }, [isOpen, tierMilestone, theme]);
 
   if (!isOpen) return null;
 
@@ -139,7 +151,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
       <div className="relative w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-cozy-darkCard p-6 shadow-2xl border border-amber-200 dark:border-white/10 text-center flex flex-col items-center gap-3.5">
         {/* Cute Victory Cat */}
         <div className="relative w-24 h-24 -mt-12 bg-amber-100 dark:bg-amber-950/60 rounded-full p-3 shadow-lg border-4 border-white dark:border-cozy-darkCard shrink-0">
-          <CatIcon breed={catBreed} expression="happy" />
+          <CatIcon breed={catBreed} expression="happy" animate={petAnimations} celebrating={true} />
           <div className="absolute -top-1 -right-1 p-1.5 bg-amber-400 rounded-full shadow text-white">
             {isFinalCampaign ? (
               <Crown className="w-4 h-4 fill-white" />
@@ -221,6 +233,16 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Hidden Shape Reveal Banner */}
+        {hiddenShape && (
+          <div
+            data-testid="victory-hidden-shape"
+            className="w-full px-3 py-1.5 rounded-2xl bg-pink-50 dark:bg-pink-950/50 border border-pink-300/70 dark:border-pink-700/60 text-pink-800 dark:text-pink-200 text-xs font-bold"
+          >
+            ✨ Hidden Shape Discovered: {hiddenShape}!
           </div>
         )}
 

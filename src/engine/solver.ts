@@ -2,19 +2,42 @@ import { Coordinate, Puzzle, BoardCell, HintResult, HintInvolvedCell, ThemePalet
 import { assertBoardSize, MIN_SIZE, MAX_SIZE } from './constants';
 import { formatTerritoryTag } from './palettes';
 
-export function getRegionCount(size: number, doubleRegion?: number): number {
-  return doubleRegion !== undefined ? size - 1 : size;
+export type DoubleRegionSpec = number | readonly number[] | undefined;
+
+export function normalizeDoubleRegions(spec?: DoubleRegionSpec): readonly number[] {
+  if (spec === undefined) return [];
+  if (typeof spec === 'number') return [spec];
+  return spec;
 }
 
-export function getRegionTarget(reg: number, doubleRegion?: number): number {
-  return reg === doubleRegion ? 2 : 1;
+export function getPuzzleDoubleRegions(
+  puzzle: Pick<Puzzle, 'doubleRegion' | 'doubleRegions'>
+): DoubleRegionSpec {
+  if (puzzle.doubleRegions !== undefined && puzzle.doubleRegions.length > 0) {
+    return puzzle.doubleRegions;
+  }
+  return puzzle.doubleRegion;
+}
+
+export function isDoubleRegion(reg: number, spec?: DoubleRegionSpec): boolean {
+  if (spec === undefined) return false;
+  if (typeof spec === 'number') return reg === spec;
+  return spec.includes(reg);
+}
+
+export function getRegionCount(size: number, doubleRegion?: DoubleRegionSpec): number {
+  return size - normalizeDoubleRegions(doubleRegion).length;
+}
+
+export function getRegionTarget(reg: number, doubleRegion?: DoubleRegionSpec): number {
+  return isDoubleRegion(reg, doubleRegion) ? 2 : 1;
 }
 
 export function getRegionNeeded(
   reg: number,
   cats: Coordinate[],
   regions: number[][],
-  doubleRegion?: number
+  doubleRegion?: DoubleRegionSpec
 ): number {
   let placed = 0;
   for (const q of cats) {
@@ -44,7 +67,7 @@ export function isValidPlacement(
   col: number,
   queens: Coordinate[],
   regions: number[][],
-  doubleRegion?: number
+  doubleRegion?: DoubleRegionSpec
 ): boolean {
   const targetRegion = regions[row][col];
   let sameRegCount = 0;
@@ -76,7 +99,8 @@ export function solvePuzzle(
   puzzle: Puzzle,
   maxSolutions = 2
 ): Coordinate[][] {
-  const { size, regions, blockedCells, givenCats, doubleRegion } = puzzle;
+  const { size, regions, blockedCells, givenCats } = puzzle;
+  const doubleRegion = getPuzzleDoubleRegions(puzzle);
   assertBoardSize(size);
   if (!Number.isInteger(maxSolutions) || maxSolutions < 1) throw new RangeError('Solution limit must be a positive integer');
   const regionCount = getRegionCount(size, doubleRegion);
@@ -177,7 +201,7 @@ export function findConflicts(
   size: number,
   regions: number[][],
   solution?: Coordinate[],
-  doubleRegion?: number
+  doubleRegion?: DoubleRegionSpec
 ): Set<string> {
   const conflicts = new Set<string>();
   const catPositions: Coordinate[] = [];
@@ -209,7 +233,7 @@ export function findConflicts(
 
       const sameRow = a.row === b.row;
       const sameCol = a.col === b.col;
-      const sameRegion = regions[a.row][a.col] === regions[b.row][b.col] && regions[a.row][a.col] !== doubleRegion;
+      const sameRegion = regions[a.row][a.col] === regions[b.row][b.col] && !isDoubleRegion(regions[a.row][a.col], doubleRegion);
       const touching = Math.abs(a.row - b.row) <= 1 && Math.abs(a.col - b.col) <= 1;
 
       if (sameRow || sameCol || sameRegion || touching) {
@@ -242,7 +266,7 @@ export function getAutoCrossCells(
   size: number,
   regions: number[][],
   currentCells: BoardCell[],
-  doubleRegion?: number
+  doubleRegion?: DoubleRegionSpec
 ): Coordinate[] {
   const targetRegion = regions[placedRow][placedCol];
   let existingInReg = 0;
@@ -266,7 +290,7 @@ export function getSatisfiedUnits(
   cells: BoardCell[],
   size: number,
   regions: number[][],
-  doubleRegion?: number
+  doubleRegion?: DoubleRegionSpec
 ): {
   rows: Set<number>;
   cols: Set<number>;
@@ -350,7 +374,7 @@ function findLineRegionReduction(
   cells: BoardCell[],
   placedCats: Coordinate[],
   theme: ThemePalette = 'cozy',
-  doubleRegion?: number
+  doubleRegion?: DoubleRegionSpec
 ): HintResult | null {
   const regionCount = getRegionCount(size, doubleRegion);
   const validCells = cells.filter(
@@ -481,7 +505,7 @@ function findSubsetParityReduction(
   cells: BoardCell[],
   placedCats: Coordinate[],
   theme: ThemePalette = 'cozy',
-  doubleRegion?: number
+  doubleRegion?: DoubleRegionSpec
 ): HintResult | null {
   const regionCount = getRegionCount(size, doubleRegion);
   const validCells = cells.filter(
@@ -771,7 +795,7 @@ function findImmediateContradictionReason(
   remCells: BoardCell[],
   hypotheticalCats: Coordinate[],
   theme: ThemePalette,
-  doubleRegion?: number
+  doubleRegion?: DoubleRegionSpec
 ): {
   kind: 'starved' | 'shared_unit';
   summary: string;
@@ -944,7 +968,7 @@ function evaluateCellContradiction(
   placedCats: Coordinate[],
   cell: BoardCell,
   theme: ThemePalette = 'cozy',
-  doubleRegion?: number
+  doubleRegion?: DoubleRegionSpec
 ): { score: number; hint: HintResult } | null {
   const regionCount = getRegionCount(size, doubleRegion);
   const hypotheticalCats = [...placedCats, { row: cell.row, col: cell.col }];
@@ -1341,13 +1365,14 @@ export function explainCellContradiction(
   col: number,
   theme: ThemePalette = 'cozy'
 ): HintResult | null {
+  const doubleSpec = getPuzzleDoubleRegions(puzzle);
   const placedCats = cells.filter((c) => c.state === 'cat');
   const validEmpty = cells.filter(
-    (c) => !c.isBlocked && c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, puzzle.regions, puzzle.doubleRegion)
+    (c) => !c.isBlocked && c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, puzzle.regions, doubleSpec)
   );
   const target = validEmpty.find((c) => c.row === row && c.col === col);
   if (!target) return null;
-  const res = evaluateCellContradiction(puzzle.size, puzzle.regions, cells, validEmpty, placedCats, target, theme, puzzle.doubleRegion);
+  const res = evaluateCellContradiction(puzzle.size, puzzle.regions, cells, validEmpty, placedCats, target, theme, doubleSpec);
   return res ? res.hint : null;
 }
 
@@ -1364,7 +1389,7 @@ function findLookaheadContradiction(
   placedCats: Coordinate[],
   solutionSet: Set<string>,
   theme: ThemePalette = 'cozy',
-  doubleRegion?: number
+  doubleRegion?: DoubleRegionSpec
 ): HintResult | null {
   const validEmpty = cells.filter(
     (c) => !c.isBlocked && c.state === 'empty' && isValidPlacement(c.row, c.col, placedCats, regions, doubleRegion)
@@ -1396,7 +1421,7 @@ export function generateHint(
 ): HintResult | null {
   const size = puzzle.size;
   const regions = puzzle.regions;
-  const doubleRegion = puzzle.doubleRegion;
+  const doubleRegion = getPuzzleDoubleRegions(puzzle);
   const regionCount = getRegionCount(size, doubleRegion);
   const solutions = puzzle.solution ? [puzzle.solution] : solvePuzzle(puzzle, 1);
 
@@ -1790,15 +1815,36 @@ export function validatePuzzleIntegrity(puzzle: Puzzle): { valid: boolean; error
   }
   const size = puzzle.size;
   const regions = puzzle.regions;
-  const doubleRegion = puzzle.doubleRegion;
+  const rawDoubleRegion = puzzle.doubleRegion;
+  const rawDoubleRegions = puzzle.doubleRegions;
 
   if (!Number.isInteger(size) || size < MIN_SIZE || size > MAX_SIZE) {
     return { valid: false, error: `Invalid board size ${size}, expected an integer from ${MIN_SIZE} to ${MAX_SIZE}` };
   }
 
-  if (doubleRegion !== undefined && (!Number.isInteger(doubleRegion) || doubleRegion < 0 || doubleRegion >= size - 1)) {
-    return { valid: false, error: `Invalid doubleRegion ${doubleRegion} for size ${size}` };
+  if (rawDoubleRegion !== undefined && rawDoubleRegions !== undefined) {
+    return { valid: false, error: 'Cannot specify both doubleRegion and doubleRegions' };
   }
+  if (rawDoubleRegion !== undefined && (!Number.isInteger(rawDoubleRegion) || rawDoubleRegion < 0 || rawDoubleRegion >= size - 1)) {
+    return { valid: false, error: `Invalid doubleRegion ${rawDoubleRegion} for size ${size}` };
+  }
+  if (rawDoubleRegions !== undefined) {
+    if (!Array.isArray(rawDoubleRegions) || rawDoubleRegions.length < 1 || rawDoubleRegions.length > Math.floor(size / 2)) {
+      return { valid: false, error: `Invalid doubleRegions length for size ${size}` };
+    }
+    const maxReg = size - rawDoubleRegions.length;
+    const seen = new Set<number>();
+    for (const d of rawDoubleRegions) {
+      if (!Number.isInteger(d) || d < 0 || d >= maxReg) {
+        return { valid: false, error: `Invalid doubleRegions entry ${d} for size ${size}` };
+      }
+      if (seen.has(d)) {
+        return { valid: false, error: `Duplicate doubleRegions entry ${d}` };
+      }
+      seen.add(d);
+    }
+  }
+  const doubleRegion = getPuzzleDoubleRegions(puzzle);
   const regionCount = getRegionCount(size, doubleRegion);
 
   if (!Array.isArray(regions) || regions.length !== size) {

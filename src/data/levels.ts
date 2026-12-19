@@ -7,9 +7,10 @@ import { CAMPAIGN_6_LEVELS } from './campaigns/campaign-6';
 import { CAMPAIGN_7_LEVELS } from './campaigns/campaign-7';
 import { CAMPAIGN_8_LEVELS } from './campaigns/campaign-8';
 import { CAMPAIGN_9_LEVELS } from './campaigns/campaign-9';
-import { defineCampaign, type CampaignInfo, type CampaignLevel, type CampaignPack, type CampaignTierInfo } from './campaign-types';
-export { CAMPAIGN_TIERS, LEVELS_PER_CAMPAIGN, defineCampaign } from './campaign-types';
-export type { CampaignInfo, CampaignLevel, CampaignPack, CampaignTier, CampaignTierInfo } from './campaign-types';
+import { CAMPAIGN_10_LEVELS } from './campaigns/campaign-10';
+import { defineCampaign, getCampaignTierForLevel, type CampaignInfo, type CampaignLevel, type CampaignPack, type CampaignTierInfo } from './campaign-types';
+export { CAMPAIGN_TIERS, LEVELS_PER_CAMPAIGN, defineCampaign, getCampaignTierForLevel, getTierForPosition } from './campaign-types';
+export type { CampaignInfo, CampaignLevel, CampaignPack, CampaignTier, CampaignTierInfo, LegacyCampaignTier } from './campaign-types';
 
 // Add one imported pack here when publishing another 100 levels.
 export const CAMPAIGNS: CampaignPack[] = [
@@ -22,6 +23,7 @@ export const CAMPAIGNS: CampaignPack[] = [
   defineCampaign(7, CAMPAIGN_7_LEVELS),
   defineCampaign(8, CAMPAIGN_8_LEVELS),
   defineCampaign(9, CAMPAIGN_9_LEVELS),
+  defineCampaign(10, CAMPAIGN_10_LEVELS),
 ];
 CAMPAIGNS.forEach((campaign, index) => {
   if (campaign.number !== index + 1) throw new Error('Campaign packs must be registered in consecutive order');
@@ -52,14 +54,14 @@ export function getTierMilestone(levelId: string): TierMilestone | null {
   const index = levelIndex.get(levelId);
   if (!campaign || index === undefined) return null;
   const current = CAMPAIGN_LEVELS[index];
-  const completedTier = campaign.tiers.find(t => t.name === current.tier)!;
-  if (current.levelNumber !== completedTier.endLevel) return null;
+  const completedTier = getCampaignTierForLevel(campaign, current.levelNumber);
+  if (!completedTier || current.levelNumber !== completedTier.endLevel) return null;
   const next = getNextCampaignLevel(levelId);
   const complete = current.levelNumber === campaign.endLevel;
   return {
     isTierComplete: true, isFinalCampaignComplete: complete, completedCampaign: campaign, completedTier,
     nextCampaign: complete && next ? getCampaignForLevel(next.id) : undefined,
-    nextTier: !complete && next ? campaign.tiers.find(t => t.name === next.tier) : undefined,
+    nextTier: !complete && next ? getCampaignTierForLevel(campaign, next.levelNumber) : undefined,
     nextLevelNumber: next?.levelNumber,
   };
 }

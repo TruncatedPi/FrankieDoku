@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util';
 import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CAMPAIGNS, CAMPAIGN_LEVELS, LEVELS_PER_CAMPAIGN, defineCampaign, type CampaignLevel } from '../src/data/levels';
+import { CAMPAIGNS, CAMPAIGN_LEVELS, LEVELS_PER_CAMPAIGN, defineCampaign, getTierForPosition, type CampaignLevel } from '../src/data/levels';
 import { generatePuzzle, hashString } from '../src/engine/generator';
 import { validateMap } from './map-validator';
 import { mapFingerprint } from './map-fingerprint';
@@ -26,7 +26,7 @@ export function generateCampaignLevels(number: number, template: CampaignLevel[]
       if (!validation.valid) throw new Error(`Level ${levelNumber} failed independent validation: ${validation.errors.join('; ')}`);
       levels.push({
         ...puzzle, id: `level-${levelNumber}`, levelNumber,
-        name: `${original.name} · Campaign ${number}`, tier: original.tier,
+        name: `${original.name} · Campaign ${number}`, tier: getTierForPosition(position + 1).name,
         difficulty: original.difficulty, mirrorsLevelId: original.id,
       });
       fingerprints.add(key);

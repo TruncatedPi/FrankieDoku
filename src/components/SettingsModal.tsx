@@ -3,6 +3,7 @@ import { X, Volume2, VolumeX, Heart, Shield, Sparkles, Palette, Trash2, Moon, Su
 import { UserSettings, CatBreed, PlayStyle, SpotlightSize, ThemePalette } from '../engine/types';
 import { CatIcon } from './CatIcon';
 import { APP_VERSION } from '../utils/version';
+import { getSeasonalDefaultTheme } from '../utils/dates';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -29,6 +30,8 @@ const BREEDS: { id: CatBreed; name: string; desc: string }[] = [
 ];
 
 const THEMES: { id: ThemePalette; name: string; colors: string[] }[] = [
+  { id: 'christmas', name: 'Christmas 🎄', colors: ['#dc2626', '#0b5d2a', '#ffd000', '#38bdf8'] },
+  { id: 'winter', name: 'Winter Frost ❄️', colors: ['#0284c7', '#7ef9ff', '#0b4f3c', '#d81b60'] },
   { id: 'cozy', name: 'Cozy Warm (Optimal)', colors: ['#ef4444', '#0284c7', '#77ff00', '#114400'] },
   { id: 'pastel', name: 'Sweet Pastel', colors: ['#ff0f3c', '#00fff0', '#005a3c', '#ffe1ff'] },
   { id: 'matcha', name: 'Matcha Nature', colors: ['#004b00', '#f05aff', '#87ff00', '#1ec3ff'] },
@@ -259,7 +262,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }`}
                 >
                   <div className="w-12 h-12">
-                    <CatIcon breed={breed.id} expression="happy" />
+                    <CatIcon breed={breed.id} expression="happy" animate={settings.petAnimations && settings.catBreed === breed.id} animationSeed={1} />
                   </div>
                   <span className="font-bold text-[11px] text-slate-800 dark:text-slate-100 truncate w-full text-center">
                     {breed.name}
@@ -267,6 +270,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               ))}
             </div>
+            <label className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 cursor-pointer">
+              <div>
+                <span className="font-medium text-slate-700 dark:text-slate-200 block">
+                  Pet Animations
+                </span>
+                <span className="text-[10px] text-slate-400 block">
+                  Let Frankie & pets blink, wiggle, hop & do silly tricks
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                data-testid="toggle-pet-animations"
+                aria-label="Pet Animations"
+                checked={settings.petAnimations}
+                onChange={(e) => onUpdateSettings({ petAnimations: e.target.checked })}
+                className="w-4 h-4 accent-amber-500 rounded shrink-0"
+              />
+            </label>
           </div>
 
           {/* Appearance & Dark Mode Toggle */}
@@ -428,25 +449,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
           {/* Theme Palette */}
           <div className="space-y-2">
-            <span className="font-bold text-slate-800 dark:text-slate-100 block text-sm">
-              Board Color Theme
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-800 dark:text-slate-100 block text-sm">
+                Board Color Theme
+              </span>
+              {settings.themeCustomized && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ theme: getSeasonalDefaultTheme(), themeCustomized: false })}
+                  className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 hover:bg-sky-200 transition-colors"
+                >
+                  Seasonal Auto
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-2">
-              {THEMES.map((theme) => (
+              {THEMES.map((theme) => {
+                const isSeasonalDefault = theme.id === getSeasonalDefaultTheme();
+                return (
                 <button
                   key={theme.id}
                   type="button"
-                  onClick={() => onUpdateSettings({ theme: theme.id })}
-                  className={`p-2.5 rounded-2xl border flex items-center justify-between transition-all ${
+                  onClick={() => onUpdateSettings({ theme: theme.id, themeCustomized: true })}
+                  className={`p-2.5 rounded-2xl border flex items-center justify-between gap-1 transition-all ${
                     settings.theme === theme.id
                       ? 'ring-2 ring-amber-400 bg-amber-50 dark:bg-amber-950/40 border-amber-400 shadow-sm'
                       : 'bg-white dark:bg-white/5 border-slate-200 dark:border-white/10 hover:border-amber-300'
                   }`}
                 >
-                  <span className="font-semibold text-xs text-slate-700 dark:text-slate-200">
-                    {theme.name}
-                  </span>
-                  <div className="flex gap-1">
+                  <div className="min-w-0 text-left">
+                    <span className="font-semibold text-xs text-slate-700 dark:text-slate-200 block truncate">
+                      {theme.name}
+                    </span>
+                    {isSeasonalDefault && (
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 block leading-none mt-0.5">
+                        Default
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex gap-1 shrink-0">
                     {theme.colors.map((c, i) => (
                       <div
                         key={i}
@@ -456,7 +497,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     ))}
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
 

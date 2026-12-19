@@ -13,12 +13,13 @@ export type PuzzleTwist =
   | 'archipelago'
   | 'pillars'
   | 'anchors'
-  | 'twin_den';
+  | 'twin_den'
+  | 'hidden_shape';
 
 export interface Puzzle {
   id: string;
   size: number;
-  // 2D grid of region indices: regions[r][c] in 0..(size - 1) (or 0..(size - 2) when doubleRegion is set)
+  // 2D grid of region indices: regions[r][c] in 0..(regionCount - 1)
   regions: number[][];
   solution?: Coordinate[];
   name?: string;
@@ -29,7 +30,10 @@ export interface Puzzle {
   blockedCells?: Coordinate[];
   givenCats?: Coordinate[];
   doubleRegion?: number;
+  doubleRegions?: number[];
   twist?: PuzzleTwist;
+  twists?: PuzzleTwist[];
+  hiddenShape?: string;
 }
 
 export interface BoardCell {
@@ -72,7 +76,7 @@ export type GameMode = 'campaign' | 'daily' | 'freeplay' | 'twoplayer';
 export type PlayStyle = 'classic' | 'zen'; // Classic = 3 hearts, Zen = infinite hearts
 export type InputMode = 'mark' | 'cat'; // For mobile single-tap toggling
 export type CatBreed = 'frankie' | 'frankie_reimagined' | 'capybara' | 'shiba' | 'axolotl' | 'frog' | 'hamster' | 'orange_tabby' | 'calico' | 'tuxedo' | 'siamese' | 'black_cat' | 'gray_fluff';
-export type ThemePalette = 'cozy' | 'pastel' | 'matcha' | 'lavender' | 'midnight' | 'ocean';
+export type ThemePalette = 'christmas' | 'winter' | 'cozy' | 'pastel' | 'matcha' | 'lavender' | 'midnight' | 'ocean';
 export type SpotlightSize = 'small' | 'medium' | 'large';
 
 export interface UserSettings {
@@ -85,6 +89,8 @@ export interface UserSettings {
   dimCompleted: boolean;
   catBreed: CatBreed;
   theme: ThemePalette;
+  themeCustomized?: boolean;
+  petAnimations: boolean;
   darkMode: boolean;
   gridLineColor: "black" | "white";
   territoryPatterns: boolean;

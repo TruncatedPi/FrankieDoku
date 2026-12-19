@@ -1,4 +1,4 @@
-import type { PuzzleTwist } from '../engine/types';
+import type { Puzzle, PuzzleTwist } from '../engine/types';
 
 export interface TwistBadgeMeta {
   label: string;
@@ -44,7 +44,29 @@ export const TWIST_BADGE_META: Record<PuzzleTwist, TwistBadgeMeta> = {
   },
   twin_den: {
     label: '2× DEN',
-    title: 'Twin Den: one gold-rimmed territory holds 2 non-touching cats',
+    title: 'Twin Den: gold-rimmed territory holds 2 non-touching cats',
     badgeClass: 'bg-yellow-100 dark:bg-yellow-950/75 text-yellow-900 dark:text-yellow-200 border-yellow-400/80 dark:border-yellow-600/70',
   },
+  hidden_shape: {
+    label: 'SHAPE',
+    title: 'Hidden Shape: a recognizable shape is secretly tucked inside the territory layout!',
+    badgeClass: 'bg-pink-100 dark:bg-pink-950/75 text-pink-800 dark:text-pink-200 border-pink-300/70 dark:border-pink-700/60',
+  },
 };
+
+export function getPuzzleTwists(puzzle: Pick<Puzzle, 'twist' | 'twists'>): PuzzleTwist[] {
+  if (puzzle.twists && puzzle.twists.length > 0) return puzzle.twists;
+  return puzzle.twist ? [puzzle.twist] : [];
+}
+
+export function getTwistBadgeLabel(twist: PuzzleTwist, doubleDenCount = 1): string {
+  if (twist === 'twin_den' && doubleDenCount > 1) return `${doubleDenCount} DENS`;
+  return TWIST_BADGE_META[twist].label;
+}
+
+export function getTwistBadgeTitle(twist: PuzzleTwist, doubleDenCount = 1): string {
+  if (twist === 'twin_den' && doubleDenCount > 1) {
+    return `${doubleDenCount} Twin Dens: each gold-rimmed territory holds 2 non-touching cats`;
+  }
+  return TWIST_BADGE_META[twist].title;
+}
