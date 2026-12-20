@@ -43,6 +43,9 @@ test('malformed JSON and wrong-shaped settings/progress recover without crashing
   assert.equal(sanitizeSettings({ theme: 'cozy', themeCustomized: true }, dec26).theme, 'cozy');
   assert.equal(sanitizeSettings({ theme: 'cozy' }, dec25).theme, 'christmas'); // legacy untouched cozy
   assert.equal(sanitizeSettings({ theme: 'ocean' }, dec25).theme, 'ocean'); // legacy custom choice kept
+  const corruptCustomized = sanitizeSettings({ theme: 'bad', themeCustomized: true }, dec25);
+  assert.equal(corruptCustomized.theme, 'christmas');
+  assert.equal(corruptCustomized.themeCustomized, false);
 
   // petAnimations toggle persists and sanitizes
   data.set('meowdoku_settings_v1', JSON.stringify({ petAnimations: false }));

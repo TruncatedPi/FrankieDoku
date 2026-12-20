@@ -5,13 +5,11 @@ import {
   isPuzzleUnique,
   findConflicts,
   getAutoCrossCells,
-  getSatisfiedUnits,
-  generateHint,
 } from './solver';
 import { countDisjointRegions, generateDailyPuzzle, generatePuzzle } from './generator';
 import { analyzePaletteDistances, analyzeTerritoryIslands, getTerritoryPatternImage, selectTexturedRegions, REGION_PALETTES } from './palettes';
 import { CAMPAIGN_LEVELS, CAMPAIGNS, LEVELS_PER_CAMPAIGN } from '../data/levels';
-import { BoardCell, Puzzle } from './types';
+import { BoardCell } from './types';
 
 describe('Meowdoku Engine & Rules', () => {
   test('Aloof Rule & Queen Solvability on 5x5', () => {

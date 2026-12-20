@@ -275,6 +275,11 @@ test('anchor cats auto-place X marks when autoCross is enabled and support multi
   const multiDenLevel = CAMPAIGN_LEVELS.find(l => l.id === 'level-904')!;
   assert.ok(multiDenLevel.doubleRegions && multiDenLevel.doubleRegions.length >= 2);
   let multiGame = newGame(multiDenLevel, 'campaign', null, true);
+  const { generateHint } = await import('./solver');
+  const multiHint = generateHint(multiDenLevel, multiGame.cells, 'christmas');
+  assert.ok(multiHint);
+  assert.match(multiHint.explanation, /1 territory needing 2 cats/);
+  assert.doesNotMatch(multiHint.explanation, /1 territories/);
   for (const q of multiDenLevel.solution!) multiGame = gameReducer(multiGame, move(q.row, q.col));
   assert.equal(multiGame.isWon, true);
 });

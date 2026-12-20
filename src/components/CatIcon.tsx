@@ -102,16 +102,11 @@ export const CatIcon: React.FC<CatIconProps> = ({
       <svg
         viewBox="0 0 100 100"
         data-pet-animated={shouldAnimate ? 'true' : 'false'}
-        className={`${className} transition-transform duration-200 ${hasConflict ? 'animate-wiggle' : ''}`}
+        className={`${className} overflow-visible drop-shadow-sm transition-transform duration-200 ${hasConflict ? 'animate-wiggle' : ''}`}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <defs>
-          <filter id="capyShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
-          </filter>
-        </defs>
-        <g filter="url(#capyShadow)" className={anticClass} style={delayStyle}>
+        <g className={anticClass} style={delayStyle}>
           {/* Ears */}
           <g className={shouldAnimate ? 'pet-part-ear-l' : undefined} style={partStyle(1)}>
             <ellipse cx="23" cy="38" rx="6.5" ry="5" fill="#784e2d" transform="rotate(-15 23 38)" />
@@ -174,16 +169,11 @@ export const CatIcon: React.FC<CatIconProps> = ({
       <svg
         viewBox="0 0 100 100"
         data-pet-animated={shouldAnimate ? 'true' : 'false'}
-        className={`${className} transition-transform duration-200 ${hasConflict ? 'animate-wiggle' : ''}`}
+        className={`${className} overflow-visible drop-shadow-sm transition-transform duration-200 ${hasConflict ? 'animate-wiggle' : ''}`}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <defs>
-          <filter id="shibaShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
-          </filter>
-        </defs>
-        <g filter="url(#shibaShadow)" className={anticClass} style={delayStyle}>
+        <g className={anticClass} style={delayStyle}>
           {/* Ears */}
           <g className={shouldAnimate ? 'pet-part-ear-l' : undefined} style={partStyle(1)}>
             <polygon points="18,46 25,12 47,30" fill="#ea8c38" stroke="#000000" strokeOpacity="0.1" strokeWidth="1.5" />
@@ -250,16 +240,11 @@ export const CatIcon: React.FC<CatIconProps> = ({
       <svg
         viewBox="0 0 100 100"
         data-pet-animated={shouldAnimate ? 'true' : 'false'}
-        className={`${className} transition-transform duration-200 ${hasConflict ? 'animate-wiggle' : ''}`}
+        className={`${className} overflow-visible drop-shadow-sm transition-transform duration-200 ${hasConflict ? 'animate-wiggle' : ''}`}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <defs>
-          <filter id="axolotlShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
-          </filter>
-        </defs>
-        <g filter="url(#axolotlShadow)" className={anticClass} style={delayStyle}>
+        <g className={anticClass} style={delayStyle}>
           {/* Gills */}
           <g className={shouldAnimate ? 'pet-part-gills-l' : undefined} style={partStyle(1)}>
             <g fill="#f43f5e">
@@ -331,16 +316,11 @@ export const CatIcon: React.FC<CatIconProps> = ({
       <svg
         viewBox="0 0 100 100"
         data-pet-animated={shouldAnimate ? 'true' : 'false'}
-        className={`${className} transition-transform duration-200 ${hasConflict ? 'animate-wiggle' : ''}`}
+        className={`${className} overflow-visible drop-shadow-sm transition-transform duration-200 ${hasConflict ? 'animate-wiggle' : ''}`}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <defs>
-          <filter id="frogShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
-          </filter>
-        </defs>
-        <g filter="url(#frogShadow)" className={anticClass} style={delayStyle}>
+        <g className={anticClass} style={delayStyle}>
           {/* Eye Bumps */}
           <circle cx="31" cy="34" r="15" fill="#4ade80" stroke="#16a34a" strokeWidth="1.5" />
           <circle cx="69" cy="34" r="15" fill="#4ade80" stroke="#16a34a" strokeWidth="1.5" />
@@ -407,16 +387,11 @@ export const CatIcon: React.FC<CatIconProps> = ({
       <svg
         viewBox="0 0 100 100"
         data-pet-animated={shouldAnimate ? 'true' : 'false'}
-        className={`${className} transition-transform duration-200 ${hasConflict ? 'animate-wiggle' : ''}`}
+        className={`${className} overflow-visible drop-shadow-sm transition-transform duration-200 ${hasConflict ? 'animate-wiggle' : ''}`}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <defs>
-          <filter id="hamsterShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
-          </filter>
-        </defs>
-        <g filter="url(#hamsterShadow)" className={anticClass} style={delayStyle}>
+        <g className={anticClass} style={delayStyle}>
           {/* Ears */}
           <g className={shouldAnimate ? 'pet-part-ear-l' : undefined} style={partStyle(1)}>
             <ellipse cx="23" cy="33" rx="8" ry="7" fill="#e2a569" stroke="#000000" strokeOpacity="0.1" strokeWidth="1.2" />
@@ -545,19 +520,13 @@ export const CatIcon: React.FC<CatIconProps> = ({
     <svg
       viewBox="0 0 100 100"
       data-pet-animated={shouldAnimate ? 'true' : 'false'}
-      className={`${className} transition-transform duration-200 ${
+      className={`${className} overflow-visible drop-shadow-sm transition-transform duration-200 ${
         hasConflict ? 'animate-wiggle' : ''
       }`}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <defs>
-        <filter id="catShadow" x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.15" />
-        </filter>
-      </defs>
-
-      <g filter="url(#catShadow)" className={anticClass} style={delayStyle}>
+      <g className={anticClass} style={delayStyle}>
         {/* Left Ear */}
         <g className={shouldAnimate ? 'pet-part-ear-l' : undefined} style={partStyle(1)}>
           <polygon

@@ -207,7 +207,7 @@ export function App() {
           <div className="w-full max-w-[520px] p-2 rounded-2xl bg-amber-500/10 dark:bg-white/5 border border-amber-400/40 flex items-center justify-between animate-pop-in">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-white dark:bg-white/10 p-1 shadow-sm">
-                <CatIcon breed={activeBreed} expression="happy" />
+                <CatIcon breed={activeBreed} expression="happy" animate={settings.petAnimations} animationSeed={currentPlayer} />
               </div>
               <div>
                 <span className="text-xs font-bold text-amber-950 dark:text-amber-100 block">
@@ -258,12 +258,13 @@ export function App() {
           onReset={handleReset}
           catBreed={activeBreed}
           remainingCats={remainingCats}
+          theme={settings.theme}
         />
       </main>
 
       {/* Out of Hearts Game Over Modal */}
       {isGameOver && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-pop-in">
+        <div role="dialog" aria-modal="true" aria-label="Out of Hearts" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-pop-in">
           <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-cozy-darkCard p-6 shadow-2xl border border-rose-200 text-center flex flex-col items-center gap-3">
             <div className="w-20 h-20 -mt-10 bg-rose-100 dark:bg-rose-950/60 rounded-full p-2.5 shadow-lg border-4 border-white dark:border-cozy-darkCard">
               <CatIcon breed={settings.catBreed} expression="shocked" />
@@ -341,6 +342,7 @@ export function App() {
           onClose={() => setIsFreePlayOpen(false)}
           onStart={handleStartFreePlay}
           onPattern={handleStartPattern}
+          theme={settings.theme}
         />
       )}
       <LevelSelectModal
@@ -365,6 +367,7 @@ export function App() {
         isOpen={isTwoPlayerOpen}
         onClose={() => setIsTwoPlayerOpen(false)}
         onStartTwoPlayer={handleStartTwoPlayer}
+        petAnimations={settings.petAnimations}
       />
 
       {/* Settings Modal */}

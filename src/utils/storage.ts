@@ -40,11 +40,12 @@ export function sanitizeSettings(value: unknown, date = new Date()): UserSetting
   if (value.playStyle === 'classic' || value.playStyle === 'zen') result.playStyle = value.playStyle;
   if (breeds.includes(value.catBreed as string)) result.catBreed = value.catBreed as UserSettings['catBreed'];
   if (typeof value.themeCustomized === 'boolean') {
-    result.themeCustomized = value.themeCustomized;
     if (value.themeCustomized && themes.includes(value.theme as string)) {
       result.theme = value.theme as UserSettings['theme'];
+      result.themeCustomized = true;
     } else {
       result.theme = getSeasonalDefaultTheme(date);
+      result.themeCustomized = false;
     }
   } else if (themes.includes(value.theme as string) && value.theme !== 'cozy') {
     result.theme = value.theme as UserSettings['theme'];

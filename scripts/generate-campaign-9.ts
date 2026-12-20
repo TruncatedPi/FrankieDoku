@@ -1,12 +1,12 @@
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CAMPAIGNS, CAMPAIGN_LEVELS, defineCampaign, type CampaignLevel } from '../src/data/levels';
+import { CAMPAIGNS, defineCampaign, type CampaignLevel } from '../src/data/levels';
 import { PATTERN_MAPS } from '../src/data/patterns';
 import { analyzePuzzleDifficulty, getPuzzleDifficultyInfo } from '../src/engine/difficulty';
 import { newGame } from '../src/engine/game';
 import { countDisjointRegions, createPRNG, generatePuzzle, generateValidQueens, hashString, shuffle } from '../src/engine/generator';
-import { generateHint, getRegionCount, solvePuzzle, validatePuzzleIntegrity } from '../src/engine/solver';
+import { generateHint, solvePuzzle, validatePuzzleIntegrity } from '../src/engine/solver';
 import type { Coordinate, Puzzle, PuzzleTwist } from '../src/engine/types';
 import { mapFingerprint } from './map-fingerprint';
 import { validateMap } from './map-validator';
@@ -115,7 +115,7 @@ function buildDifficultyTargets(template: CampaignLevel[]): DifficultyBucket[] {
   });
 
   for (const [size, indices] of bySize.entries()) {
-    const [nCnt, hCnt, sCnt] = quotas[size];
+    const [nCnt, hCnt] = quotas[size];
     // Spread normal, hard, super evenly across occurrences of this size
     const pool: DifficultyBucket[] = [];
     for (let i = 0; i < indices.length; i++) {

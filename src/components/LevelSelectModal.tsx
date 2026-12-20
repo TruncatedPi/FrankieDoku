@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { X, Star, Lock, CheckCircle2, Trophy, Clock } from 'lucide-react';
+import { X, CheckCircle2, Trophy, Clock } from 'lucide-react';
 import { LevelProgress } from '../engine/types';
 import { CAMPAIGNS, CAMPAIGN_LEVELS, getCampaignForLevel, getCampaignTierForLevel, type CampaignLevel, type CampaignTier } from '../data/levels';
 import { getPuzzleTwists, getTwistBadgeLabel, getTwistBadgeTitle, TWIST_BADGE_META } from '../data/twists';
@@ -24,6 +24,15 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
   const [selectedCampaignId, setSelectedCampaignId] = useState(() => getCampaignForLevel(currentLevelId)?.id ?? CAMPAIGNS[0].id);
   const [selectedTier, setSelectedTier] = useState<CampaignTier>('Kitten');
   const tabListRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
   useEffect(() => {
     if (!isOpen) return;
     const campaign = getCampaignForLevel(currentLevelId) ?? CAMPAIGNS[0];
@@ -37,6 +46,11 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
     const activeTab = tabListRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
     activeTab?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
   }, [isOpen, selectedCampaignId]);
+  useEffect(() => {
+    if (!isOpen) return;
+    const currentCard = gridRef.current?.querySelector<HTMLElement>('[data-current-level="true"]');
+    currentCard?.scrollIntoView({ block: 'nearest' });
+  }, [isOpen, selectedCampaignId, selectedTier, currentLevelId]);
   const selectedCampaign = CAMPAIGNS.find(campaign => campaign.id === selectedCampaignId) ?? CAMPAIGNS[0];
   const completedCount = selectedCampaign.levels.filter(level => progressMap[level.id]?.completed).length;
 
@@ -55,7 +69,13 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Campaign Levels" className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-slate-900/60 backdrop-blur-sm animate-pop-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Campaign Levels"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-slate-900/60 backdrop-blur-sm animate-pop-in"
+    >
       <div className="relative w-full max-w-md max-h-[85vh] rounded-3xl bg-white dark:bg-cozy-darkCard p-5 shadow-2xl border border-amber-200 dark:border-white/10 flex flex-col gap-3.5">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
@@ -156,30 +176,44 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
         </div>
         {/* Tier Tabs (5 groups of 20 levels each) */}
         <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-100/80 dark:bg-white/5 text-xs font-semibold overflow-x-auto no-scrollbar scroll-smooth">
-          {selectedCampaign.tiers.map((tier) => (
-            <button
-              key={tier.name}
-              type="button"
-              aria-pressed={selectedTier === tier.name}
-              title={`${tier.name}: Levels ${tier.startLevel}–${tier.endLevel} (${tier.gridSizes})`}
-              onClick={() => setSelectedTier(tier.name)}
-              className={`py-1.5 px-2.5 rounded-xl transition-all flex items-center gap-1 shrink-0 ${
-                selectedTier === tier.name
-                  ? 'bg-white dark:bg-amber-600 text-amber-900 dark:text-white shadow-sm font-bold'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
-              }`}
-            >
-              <span aria-hidden="true" className="text-sm leading-none">{tier.badge}</span>
-              <span className="flex flex-col items-start leading-tight">
-                <span className="text-[11px] whitespace-nowrap">{tier.name}</span>
-                <span aria-hidden="true" className="text-[9px] font-mono opacity-70 leading-none">{tier.startLevel}–{tier.endLevel}</span>
-              </span>
-            </button>
-          ))}
+          {selectedCampaign.tiers.map((tier) => {
+            const tierLevels = selectedCampaign.levels.filter(
+              lvl => lvl.levelNumber >= tier.startLevel && lvl.levelNumber <= tier.endLevel
+            );
+            const tierDone = tierLevels.filter(lvl => progressMap[lvl.id]?.completed).length;
+            const tierAllDone = tierLevels.length > 0 && tierDone === tierLevels.length;
+            return (
+              <button
+                key={tier.name}
+                type="button"
+                aria-pressed={selectedTier === tier.name}
+                title={`${tier.name}: Levels ${tier.startLevel}–${tier.endLevel} (${tier.gridSizes})${tierDone > 0 ? ` — ${tierDone}/${tierLevels.length} completed` : ''}`}
+                onClick={() => setSelectedTier(tier.name)}
+                className={`py-1.5 px-2.5 rounded-xl transition-all flex items-center gap-1 shrink-0 ${
+                  selectedTier === tier.name
+                    ? 'bg-white dark:bg-amber-600 text-amber-900 dark:text-white shadow-sm font-bold'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
+                }`}
+              >
+                <span aria-hidden="true" className="text-sm leading-none">{tier.badge}</span>
+                <span className="flex flex-col items-start leading-tight">
+                  <span className="text-[11px] whitespace-nowrap">{tier.name}</span>
+                  <span aria-hidden="true" className="flex items-center gap-0.5 text-[9px] font-mono opacity-75 leading-none">
+                    <span>{tier.startLevel}–{tier.endLevel}</span>
+                    {tierAllDone ? (
+                      <span className="text-emerald-600 dark:text-emerald-300 font-bold">✓</span>
+                    ) : tierDone > 0 ? (
+                      <span className="text-amber-700 dark:text-amber-200 font-bold">· {tierDone}/{tierLevels.length}</span>
+                    ) : null}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Levels Grid */}
-        <div className="flex-1 overflow-y-auto pr-1 py-1 grid grid-cols-2 gap-2.5 max-h-[50vh]">
+        <div ref={gridRef} className="flex-1 overflow-y-auto pr-1 py-1 grid grid-cols-2 gap-2.5 max-h-[50vh]">
           {filteredLevels.map((lvl) => {
             const prog = progressMap[lvl.id];
             const isCompleted = Boolean(prog?.completed);
@@ -190,6 +224,7 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
               <button
                 key={lvl.id}
                 type="button"
+                data-current-level={isCurrent ? 'true' : undefined}
                 onClick={() => {
                   onSelectLevel(lvl);
                   onClose();

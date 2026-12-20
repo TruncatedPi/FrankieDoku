@@ -575,4 +575,48 @@ test('Campaign 10 multi-den combos, hidden shape reveal, seasonal themes, and pe
   const victory = page.getByRole('dialog', { name: 'Victory Celebration' });
   await expect(victory).toBeVisible();
   await expect(page.getByTestId('victory-hidden-shape')).toContainText(shapeLevel.hiddenShape!);
+  await victory.getByRole('button', { name: 'Close', exact: true }).click();
+});
+
+test('multi-twist header wraps cleanly on narrow phones, modals close on Escape, and SVG pets have unique filters', async ({ page }) => {
+  const comboLevel = CAMPAIGN_LEVELS.find(l => l.id === 'level-932')!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(game => localStorage.setItem('meowdoku_saved_session_v2', JSON.stringify(game)), newGame(comboLevel, 'campaign'));
+  await page.goto('./');
+
+  // Switch to Zen Mode and an SVG animal breed (Shiba)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await page.getByRole('button', { name: /Zen \(Infinite Lives\)/ }).click();
+  await page.getByRole('button', { name: /Derpy Shiba/ }).click();
+  // Press Escape to close Settings
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // 3 twist badges render cleanly on wrapped Row 2 strip with no horizontal overflow
+  await expect(page.getByTestId('header-twist-strip')).toBeVisible();
+  await expect(page.getByTestId('header-twist-badge')).toBeVisible();
+  await expect(page.getByTestId('header-hard-badge')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // Place two cats and verify no duplicate SVG filter IDs exist
+  for (const q of comboLevel.solution!.slice(0, 2)) {
+    await page.locator(`[data-row="${q.row}"][data-col="${q.col}"]`).click({ button: 'right' });
+  }
+  const duplicateIds = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll('svg filter[id]')].map(el => el.id);
+    return ids.length - new Set(ids).size;
+  });
+  expect(duplicateIds).toBe(0);
+
+  // Verify Escape closes Campaign Levels and Daily Puzzles modals cleanly
+  await page.getByRole('button', { name: 'Levels', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Campaign Levels' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Daily', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Daily Puzzles' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

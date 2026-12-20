@@ -3,7 +3,7 @@ import type { GameMode, InputMode, Puzzle, UserSettings, HintResult, TwoPlayerCo
 import { applyAnchorAutoCross, gameReducer, newGame, type CellAction } from '../engine/game';
 import { getPuzzleDoubleRegions, getSatisfiedUnits, generateHint } from '../engine/solver';
 import { requestPuzzle } from '../engine/generation-client';
-import { CAMPAIGN_LEVELS, type CampaignLevel, getTierMilestone, getNextCampaignLevel, type TierMilestone } from '../data/levels';
+import { CAMPAIGN_LEVELS, type CampaignLevel, getTierMilestone, getNextCampaignLevel } from '../data/levels';
 import { loadSettings, saveSettings, loadStats, saveStats, loadCampaignProgress, saveCampaignProgress,
   loadDailyProgress, saveDailyProgress, loadSavedSession, saveSession, sanitizeSettings, DEFAULT_STATS } from '../utils/storage';
 import { dailyStreaks, localDateKey } from '../utils/dates';

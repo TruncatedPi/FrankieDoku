@@ -96,15 +96,19 @@ export const Board: React.FC<BoardProps> = ({
     const keys = new Set<string>();
     if (doubleList.length === 0) return keys;
     const found = new Set<number>();
-    for (const c of cells) {
-      if (!c.isBlocked && !found.has(c.region) && doubleList.includes(c.region)) {
-        found.add(c.region);
-        keys.add(`${c.row},${c.col}`);
-        if (found.size === doubleList.length) break;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (blockedSet.has(r * size + c)) continue;
+        const reg = puzzle.regions[r][c];
+        if (!found.has(reg) && doubleList.includes(reg)) {
+          found.add(reg);
+          keys.add(`${r},${c}`);
+          if (found.size === doubleList.length) return keys;
+        }
       }
     }
     return keys;
-  }, [cells, doubleList]);
+  }, [puzzle.regions, size, blockedSet, doubleList]);
 
   const involvedMap = useMemo(() => {
     const map = new Map<string, HintInvolvedCell>();

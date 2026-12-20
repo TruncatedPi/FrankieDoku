@@ -5,8 +5,8 @@ import { CAMPAIGNS, defineCampaign, getTierForPosition, type CampaignLevel } fro
 import { PATTERN_MAPS } from '../src/data/patterns';
 import { analyzePuzzleDifficulty, getPuzzleDifficultyInfo } from '../src/engine/difficulty';
 import { newGame } from '../src/engine/game';
-import { countDisjointRegions, createPRNG, generateValidQueens, hashString, shuffle } from '../src/engine/generator';
-import { generateHint, getPuzzleDoubleRegions, isValidPlacement, solvePuzzle, validatePuzzleIntegrity } from '../src/engine/solver';
+import { createPRNG, generateValidQueens, hashString, shuffle } from '../src/engine/generator';
+import { generateHint, getPuzzleDoubleRegions, solvePuzzle, validatePuzzleIntegrity } from '../src/engine/solver';
 import type { Coordinate, Puzzle, PuzzleTwist } from '../src/engine/types';
 import { HIDDEN_SHAPES, getShapeCoords, gridContainsHiddenShape, type HiddenShapeTemplate } from './hidden-shapes';
 import { mapFingerprint } from './map-fingerprint';

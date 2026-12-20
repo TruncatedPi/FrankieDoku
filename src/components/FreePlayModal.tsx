@@ -1,7 +1,7 @@
 import { PATTERN_MAPS } from '../data/patterns';
 import { REGION_PALETTES } from '../engine/palettes';
-import type { Puzzle } from '../engine/types';
-import { useState } from 'react';
+import type { Puzzle, ThemePalette } from '../engine/types';
+import { useEffect, useState } from 'react';
 import { BOARD_SIZES } from '../engine/constants';
 
 export function FreePlayModal({
@@ -10,17 +10,28 @@ export function FreePlayModal({
   onPattern,
   initialSize,
   initialDisjointCount = 0,
+  theme = 'cozy',
 }: {
   onClose: () => void;
   onPattern: (puzzle: Puzzle) => void;
   onStart: (size: number, disjointCount: number) => void;
   initialSize: number;
   initialDisjointCount?: number;
+  theme?: ThemePalette;
 }) {
   const [size, setSize] = useState(initialSize);
   const [disjointCount, setDisjointCount] = useState(() =>
     Math.max(0, Math.min(initialSize - 1, initialDisjointCount))
   );
+  const previewPalette = REGION_PALETTES[theme] || REGION_PALETTES.cozy;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const maxDisjoint = size - 1;
   const disjointOptions = Array.from({ length: maxDisjoint + 1 }, (_, i) => i);
@@ -31,7 +42,10 @@ export function FreePlayModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-slate-900/60 backdrop-blur-sm animate-pop-in">
+    <div
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-slate-900/60 backdrop-blur-sm animate-pop-in"
+    >
       <section
         role="dialog"
         aria-modal="true"
@@ -124,7 +138,7 @@ export function FreePlayModal({
         <p className="text-xs mb-2">9×9 picture puzzles. Matching colors form one territory, even when separated.</p>
         <div className="grid grid-cols-2 gap-2">
           {PATTERN_MAPS.map(puzzle => <button key={puzzle.id} type="button" onClick={() => { onPattern(puzzle); onClose(); }} className="border rounded-xl p-2 text-xs font-bold">
-            <svg viewBox="0 0 9 9" className="w-full h-20 mb-1" aria-hidden="true">{puzzle.regions.flatMap((row,r) => row.map((region,c) => <rect key={r*9+c} x={c} y={r} width="1" height="1" fill={REGION_PALETTES.cozy[region]} />))}</svg>
+            <svg viewBox="0 0 9 9" className="w-full h-20 mb-1" aria-hidden="true">{puzzle.regions.flatMap((row,r) => row.map((region,c) => <rect key={r*9+c} x={c} y={r} width="1" height="1" fill={previewPalette[region % previewPalette.length]} />))}</svg>
             {puzzle.name}
           </button>)}
         </div>

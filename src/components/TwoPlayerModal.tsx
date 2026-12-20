@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Users, Heart, Play } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Users, Play } from 'lucide-react';
 import { CatBreed } from '../engine/types';
 import { CatIcon } from './CatIcon';
 import { BOARD_SIZES } from '../engine/constants';
@@ -14,6 +14,7 @@ interface TwoPlayerModalProps {
     player2Breed: CatBreed;
     gridSize: number;
   }) => void;
+  petAnimations?: boolean;
 }
 
 const BREEDS: { id: CatBreed; label: string }[] = [
@@ -36,12 +37,22 @@ export const TwoPlayerModal: React.FC<TwoPlayerModalProps> = ({
   isOpen,
   onClose,
   onStartTwoPlayer,
+  petAnimations = true,
 }) => {
   const [p1Name, setP1Name] = useState('Player 1');
   const [p2Name, setP2Name] = useState('Player 2');
   const [p1Breed, setP1Breed] = useState<CatBreed>('frankie');
   const [p2Breed, setP2Breed] = useState<CatBreed>('calico');
   const [gridSize, setGridSize] = useState(7);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -57,7 +68,13 @@ export const TwoPlayerModal: React.FC<TwoPlayerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-slate-900/60 backdrop-blur-sm animate-pop-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Cozy Co-Op Mode"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-slate-900/60 backdrop-blur-sm animate-pop-in"
+    >
       <div className="relative w-full max-w-sm rounded-3xl bg-white dark:bg-cozy-darkCard p-6 shadow-2xl border border-amber-200 dark:border-white/10 flex flex-col gap-4">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
@@ -78,6 +95,7 @@ export const TwoPlayerModal: React.FC<TwoPlayerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close Co-Op Mode"
             className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
           >
             <X className="w-5 h-5" />
@@ -89,7 +107,7 @@ export const TwoPlayerModal: React.FC<TwoPlayerModalProps> = ({
           {/* Player 1 */}
           <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-white/5 border border-amber-200/60 dark:border-white/10 flex flex-col items-center gap-2">
             <div className="w-12 h-12 p-1 bg-white dark:bg-white/10 rounded-2xl shadow-sm">
-              <CatIcon breed={p1Breed} expression="happy" />
+              <CatIcon breed={p1Breed} expression="happy" animate={petAnimations} animationSeed={1} />
             </div>
             <input
               type="text"
@@ -116,7 +134,7 @@ export const TwoPlayerModal: React.FC<TwoPlayerModalProps> = ({
           {/* Player 2 */}
           <div className="p-3 rounded-2xl bg-rose-50/70 dark:bg-white/5 border border-rose-200/60 dark:border-white/10 flex flex-col items-center gap-2">
             <div className="w-12 h-12 p-1 bg-white dark:bg-white/10 rounded-2xl shadow-sm">
-              <CatIcon breed={p2Breed} expression="happy" />
+              <CatIcon breed={p2Breed} expression="happy" animate={petAnimations} animationSeed={2} />
             </div>
             <input
               type="text"

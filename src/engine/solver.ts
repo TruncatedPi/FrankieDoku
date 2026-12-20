@@ -198,7 +198,7 @@ export function isPuzzleUnique(puzzle: Puzzle): boolean {
  */
 export function findConflicts(
   cells: BoardCell[],
-  size: number,
+  _size: number,
   regions: number[][],
   solution?: Coordinate[],
   doubleRegion?: DoubleRegionSpec
@@ -263,7 +263,7 @@ export function findConflicts(
 export function getAutoCrossCells(
   placedRow: number,
   placedCol: number,
-  size: number,
+  _size: number,
   regions: number[][],
   currentCells: BoardCell[],
   doubleRegion?: DoubleRegionSpec
@@ -575,11 +575,11 @@ function findSubsetParityReduction(
             col: target.col,
             explanation: containedTerritories.length === openRows
               ? `${rowDesc} (${openRows} rows) fully contain ${openRows} territories. Squares for ${formatTerritoryTag(targetReg, theme)} in these rows cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`
-              : `${rowDesc} (${openRows} rows) fully contain ${containedTerritories.length} territories needing ${openRows} cats. Squares for ${formatTerritoryTag(targetReg, theme)} in these rows cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`,
+              : `${rowDesc} (${openRows} rows) fully contain ${containedTerritories.length} ${containedTerritories.length === 1 ? 'territory' : 'territories'} needing ${openRows} cats. Squares for ${formatTerritoryTag(targetReg, theme)} in these rows cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`,
             steps: [
               `${rowLongDesc} (${openRows} rows in total) can contain at most ${openRows} cats (1 cat per row).`,
-              `These rows fully contain ${containedTerritories.length === openRows ? `${openRows} entire territories` : `territories needing ${openRows} cats total`}: ${containedTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
-              `Because these territories require ${openRows} cats, they consume all ${openRows} cats available in ${rowLongDesc}.`,
+              `These rows fully contain ${containedTerritories.length === openRows ? `${openRows} entire territories` : `${containedTerritories.length === 1 ? 'a territory' : 'territories'} needing ${openRows} cats total`}: ${containedTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
+              `Because ${containedTerritories.length === 1 ? 'this territory requires' : 'these territories require'} ${openRows} cats, ${containedTerritories.length === 1 ? 'it consumes' : 'they consume'} all ${openRows} cats available in ${rowLongDesc}.`,
               `Therefore, no other territory (such as ${formatTerritoryTag(targetReg, theme)}) can place a cat in ${rowLongDesc}.`,
             ],
             involvedCells: [
@@ -660,11 +660,11 @@ function findSubsetParityReduction(
             col: target.col,
             explanation: containedTerritories.length === openCols
               ? `${colDesc} (${openCols} columns) fully contain ${openCols} territories. Squares for ${formatTerritoryTag(targetReg, theme)} in these columns cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`
-              : `${colDesc} (${openCols} columns) fully contain ${containedTerritories.length} territories needing ${openCols} cats. Squares for ${formatTerritoryTag(targetReg, theme)} in these columns cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`,
+              : `${colDesc} (${openCols} columns) fully contain ${containedTerritories.length} ${containedTerritories.length === 1 ? 'territory' : 'territories'} needing ${openCols} cats. Squares for ${formatTerritoryTag(targetReg, theme)} in these columns cannot contain a cat! Mark ${cellName(target.row, target.col)} with an ❌.`,
             steps: [
               `${colLongDesc} (${openCols} columns in total) can contain at most ${openCols} cats (1 cat per column).`,
-              `These columns fully contain ${containedTerritories.length === openCols ? `${openCols} entire territories` : `territories needing ${openCols} cats total`}: ${containedTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
-              `Because these territories require ${openCols} cats, they consume all ${openCols} cats available in ${colLongDesc}.`,
+              `These columns fully contain ${containedTerritories.length === openCols ? `${openCols} entire territories` : `${containedTerritories.length === 1 ? 'a territory' : 'territories'} needing ${openCols} cats total`}: ${containedTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
+              `Because ${containedTerritories.length === 1 ? 'this territory requires' : 'these territories require'} ${openCols} cats, ${containedTerritories.length === 1 ? 'it consumes' : 'they consume'} all ${openCols} cats available in ${colLongDesc}.`,
               `Therefore, no other territory (such as ${formatTerritoryTag(targetReg, theme)}) can place a cat in ${colLongDesc}.`,
             ],
             involvedCells: [
@@ -719,10 +719,10 @@ function findSubsetParityReduction(
             type: 'elimination',
             row: target.row,
             col: target.col,
-            explanation: `${rowDesc} only contain squares from ${coveringTerritories.length} territories needing ${openRows} cats. Mark ${cellName(target.row, target.col)} in ${formatTerritoryTag(targetReg, theme)} outside these rows with an ❌.`,
+            explanation: `${rowDesc} only contain squares from ${coveringTerritories.length} ${coveringTerritories.length === 1 ? 'territory' : 'territories'} needing ${openRows} cats. Mark ${cellName(target.row, target.col)} in ${formatTerritoryTag(targetReg, theme)} outside these rows with an ❌.`,
             steps: [
               `${rowLongDesc} (${openRows} rows) only contain squares from ${coveringTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
-              `Because these ${openRows} rows require ${openRows} cats, those territories must place all ${openRows} of their cats within ${rowLongDesc}.`,
+              `Because these ${openRows} rows require ${openRows} cats, ${coveringTerritories.length === 1 ? 'that territory must place all' : 'those territories must place all'} ${openRows} of ${coveringTerritories.length === 1 ? 'its' : 'their'} cats within ${rowLongDesc}.`,
               `Therefore, squares for ${formatTerritoryTag(targetReg, theme)} outside ${rowLongDesc} cannot contain a cat.`,
             ],
             involvedCells: [
@@ -766,10 +766,10 @@ function findSubsetParityReduction(
             type: 'elimination',
             row: target.row,
             col: target.col,
-            explanation: `${colDesc} only contain squares from ${coveringTerritories.length} territories needing ${openCols} cats. Mark ${cellName(target.row, target.col)} in ${formatTerritoryTag(targetReg, theme)} outside these columns with an ❌.`,
+            explanation: `${colDesc} only contain squares from ${coveringTerritories.length} ${coveringTerritories.length === 1 ? 'territory' : 'territories'} needing ${openCols} cats. Mark ${cellName(target.row, target.col)} in ${formatTerritoryTag(targetReg, theme)} outside these columns with an ❌.`,
             steps: [
               `${colLongDesc} (${openCols} columns) only contain squares from ${coveringTerritories.map((t) => formatTerritoryTag(t, theme)).join(', ')}.`,
-              `Because these ${openCols} columns require ${openCols} cats, those territories must place all ${openCols} of their cats within ${colLongDesc}.`,
+              `Because these ${openCols} columns require ${openCols} cats, ${coveringTerritories.length === 1 ? 'that territory must place all' : 'those territories must place all'} ${openCols} of ${coveringTerritories.length === 1 ? 'its' : 'their'} cats within ${colLongDesc}.`,
               `Therefore, squares for ${formatTerritoryTag(targetReg, theme)} outside ${colLongDesc} cannot contain a cat.`,
             ],
             involvedCells: [
@@ -963,7 +963,7 @@ function findImmediateContradictionReason(
 function evaluateCellContradiction(
   size: number,
   regions: number[][],
-  cells: BoardCell[],
+  _cells: BoardCell[],
   validEmpty: BoardCell[],
   placedCats: Coordinate[],
   cell: BoardCell,

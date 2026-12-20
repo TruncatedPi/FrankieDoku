@@ -2,7 +2,6 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert';
 import {
   solvePuzzle,
-  isPuzzleUnique,
   findConflicts,
   generateHint,
   explainCellContradiction,
@@ -11,7 +10,7 @@ import {
 import { generateDailyPuzzle, generatePuzzle } from './generator';
 import { CAMPAIGN_LEVELS, CAMPAIGNS, LEVELS_PER_CAMPAIGN } from '../data/levels';
 import { BoardCell, Puzzle } from './types';
-import { analyzePaletteDistances, getTerritoryInfo, stripTerritoryTags } from './palettes';
+import { analyzePaletteDistances, stripTerritoryTags } from './palettes';
 
 describe('Puzzle Integrity & Contradiction Verification', () => {
   test('All registered campaign levels must be 100% contradiction-free with strictly 1 unique solution', () => {

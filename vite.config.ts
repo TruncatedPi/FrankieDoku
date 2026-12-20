@@ -142,5 +142,17 @@ export default defineConfig({
   preview: {
     port: 4173,
     host: true
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalized = id.replace(/\\/g, '/');
+          if (normalized.includes('/node_modules/')) return 'vendor';
+          if (/\/src\/data\/campaigns\/campaign-[1-5]\.ts$/.test(normalized)) return 'campaigns-1-5';
+          if (/\/src\/data\/campaigns\/campaign-(?:[6-9]|10)\.ts$/.test(normalized)) return 'campaigns-6-10';
+        }
+      }
+    }
   }
 });

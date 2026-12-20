@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Smartphone, Apple, Monitor, CheckCircle, Share, PlusSquare, ArrowRight, Download } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Smartphone, Apple, Monitor, CheckCircle, Share, PlusSquare, Download } from 'lucide-react';
 
 interface InstallGuideModalProps {
   isOpen: boolean;
@@ -12,10 +12,25 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'ios' | 'android' | 'windows'>('ios');
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-slate-900/60 backdrop-blur-sm animate-pop-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Install App Guide"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-slate-900/60 backdrop-blur-sm animate-pop-in"
+    >
       <div className="relative w-full max-w-md max-h-[85vh] rounded-3xl bg-white dark:bg-cozy-darkCard p-6 shadow-2xl border border-amber-200 dark:border-white/10 flex flex-col gap-4 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
@@ -36,6 +51,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close Install Guide"
             className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
           >
             <X className="w-5 h-5" />
@@ -155,7 +171,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
                   <strong className="text-slate-800 dark:text-slate-100 block">
                     Tap "Install App" or Menu (⋮)
                   </strong>
-                  Chrome will prompt "Add Meowdoku to Home screen", or tap the 3 dots in the top right and select <strong>Install App</strong>.
+                  Chrome will prompt "Add FrankieDoku to Home screen", or tap the 3 dots in the top right and select <strong>Install App</strong>.
                 </div>
               </div>
 
@@ -178,7 +194,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
                   <strong className="text-slate-800 dark:text-slate-100 block">
                     Install as Desktop Window
                   </strong>
-                  In Edge or Chrome, click the small <strong>Install Meowdoku</strong> icon on the right side of the address bar.
+                  In Edge or Chrome, click the small <strong>Install FrankieDoku</strong> icon on the right side of the address bar.
                 </div>
               </div>
 

@@ -1,5 +1,5 @@
-import React from 'react';
-import { X, Calendar, Flame, CheckCircle2, Play, Clock } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { X, Calendar, Flame, CheckCircle2, Play } from 'lucide-react';
 import { DailyProgress, GameStats } from '../engine/types';
 import { localDateKey } from '../utils/dates';
 
@@ -18,13 +18,22 @@ export const DailyModal: React.FC<DailyModalProps> = ({
   dailyProgressMap,
   onSelectDate,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const today = localDateKey();
 
-  // Get past 7 days
+  // Build past 7 days in chronological order (oldest -> today)
   const pastDays: { dateStr: string; dayName: string; dayNum: number }[] = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 6; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
     const dateStr = localDateKey(d);
@@ -33,17 +42,16 @@ export const DailyModal: React.FC<DailyModalProps> = ({
     pastDays.push({ dateStr, dayName, dayNum });
   }
 
-  const formatTime = (secs?: number) => {
-    if (!secs) return '--:--';
-    const mins = Math.floor(secs / 60);
-    const rem = secs % 60;
-    return `${mins}:${rem.toString().padStart(2, '0')}`;
-  };
-
   const todayCompleted = Boolean(dailyProgressMap[today]?.completed);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-slate-900/60 backdrop-blur-sm animate-pop-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Daily Puzzles"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] bg-slate-900/60 backdrop-blur-sm animate-pop-in"
+    >
       <div className="relative w-full max-w-sm rounded-3xl bg-white dark:bg-cozy-darkCard p-6 shadow-2xl border border-amber-200 dark:border-white/10 flex flex-col gap-4">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
@@ -64,6 +72,7 @@ export const DailyModal: React.FC<DailyModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close Daily Puzzles"
             className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
           >
             <X className="w-5 h-5" />
@@ -99,7 +108,7 @@ export const DailyModal: React.FC<DailyModalProps> = ({
             Recent Challenges
           </span>
           <div className="grid grid-cols-7 gap-1">
-            {pastDays.reverse().map((day) => {
+            {pastDays.map((day) => {
               const prog = dailyProgressMap[day.dateStr];
               const isDone = Boolean(prog?.completed);
               const isToday = day.dateStr === today;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { InputMode, CatBreed } from '../engine/types';
+import { InputMode, CatBreed, ThemePalette } from '../engine/types';
 import { Undo2, Redo2, Lightbulb, RotateCcw, X } from 'lucide-react';
 import { CatIcon } from './CatIcon';
 
@@ -16,6 +16,7 @@ interface ControlsProps {
   onReset: () => void;
   catBreed: CatBreed;
   remainingCats: number;
+  theme?: ThemePalette;
 }
 
 export const Controls: React.FC<ControlsProps> = ({
@@ -31,7 +32,14 @@ export const Controls: React.FC<ControlsProps> = ({
   onReset,
   catBreed,
   remainingCats,
+  theme,
 }) => {
+  const activeCatClass =
+    theme === 'christmas'
+      ? 'bg-emerald-700 text-white shadow-md ring-2 ring-emerald-500 scale-[1.02]'
+      : theme === 'winter'
+      ? 'bg-sky-600 text-white shadow-md ring-2 ring-sky-400 scale-[1.02]'
+      : 'bg-amber-500 text-white shadow-md ring-2 ring-amber-400 scale-[1.02]';
   return (
     <div className="w-full max-w-[520px] mx-auto mt-0.5 sm:mt-2 px-1 sm:px-2 flex flex-col gap-1.5 sm:gap-2.5 select-none shrink-0">
       {/* Primary Input Mode Toggle (Single-tap friendly for phones & tablets) */}
@@ -91,7 +99,7 @@ export const Controls: React.FC<ControlsProps> = ({
           onClick={() => onSetInputMode('cat')}
           className={`flex-1 flex items-center justify-center gap-2 py-2 sm:py-2.5 px-3 rounded-xl font-bold text-sm transition-all duration-200 ${
             inputMode === 'cat'
-              ? 'bg-amber-500 text-white shadow-md ring-2 ring-amber-400 scale-[1.02]'
+              ? activeCatClass
               : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100/60 dark:hover:bg-white/5'
           }`}
         >
