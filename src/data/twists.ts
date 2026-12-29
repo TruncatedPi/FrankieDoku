@@ -34,7 +34,7 @@ export const TWIST_BADGE_META: Record<PuzzleTwist, TwistBadgeMeta> = {
   },
   pillars: {
     label: 'PILLARS',
-    title: 'Stone Pillars: impassable cushion blocks occupy board squares',
+    title: 'Stone Pillars: impassable stone columns occupy board squares',
     badgeClass: 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-400/70 dark:border-slate-600/70',
   },
   anchors: {

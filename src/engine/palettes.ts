@@ -1,4 +1,4 @@
-import { ThemePalette } from './types';
+import { BoardCell, ThemePalette } from './types';
 
 // Distinct palettes for territories (up to 12 regions)
 export const REGION_PALETTES: Record<ThemePalette, string[]> = {
@@ -529,10 +529,11 @@ export function analyzeTerritoryIslands(
   size: number,
   blockedCells?: { row: number; col: number }[],
   regionCount = size
-): { islandCounts: number[]; cellCounts: number[] } {
+): { islandCounts: number[]; cellCounts: number[]; islandsByRegion: number[][][] } {
   const count = Math.max(0, regionCount);
   const islandCounts = new Array<number>(count).fill(0);
   const cellCounts = new Array<number>(count).fill(0);
+  const islandsByRegion = Array.from({ length: count }, (): number[][] => []);
   const visited = Array.from({ length: size }, () => new Array<boolean>(size).fill(false));
   if (blockedCells) {
     for (const b of blockedCells) {
@@ -546,13 +547,17 @@ export function analyzeTerritoryIslands(
     for (let c = 0; c < size; c++) {
       if (visited[r][c]) continue;
       const reg = regions[r][c];
+      const island: number[] = [];
       if (reg >= 0 && reg < count) islandCounts[reg]++;
       visited[r][c] = true;
 
       const queue: [number, number][] = [[r, c]];
       for (let head = 0; head < queue.length; head++) {
         const [cr, cc] = queue[head];
-        if (reg >= 0 && reg < count) cellCounts[reg]++;
+        if (reg >= 0 && reg < count) {
+          cellCounts[reg]++;
+          island.push(cr * size + cc);
+        }
         for (const [dr, dc] of [
           [-1, 0],
           [1, 0],
@@ -567,10 +572,33 @@ export function analyzeTerritoryIslands(
           }
         }
       }
+
+      if (reg >= 0 && reg < count) {
+        islandsByRegion[reg].push(island);
+      }
     }
   }
 
-  return { islandCounts, cellCounts };
+  return { islandCounts, cellCounts, islandsByRegion };
+}
+
+/**
+ * Counts how many original islands in each territory still have at least one
+ * cell not covered by an X ('mark'). Non-split territories never exceed 1.
+ */
+export function countUncoveredTerritoryIslands(
+  islandsByRegion: readonly (readonly (readonly number[])[])[],
+  cells: readonly Pick<BoardCell, 'state'>[]
+): number[] {
+  return islandsByRegion.map((islands) => {
+    let remaining = 0;
+    for (const island of islands) {
+      if (island.some((idx) => cells[idx]?.state !== 'mark')) {
+        remaining++;
+      }
+    }
+    return remaining;
+  });
 }
 
 

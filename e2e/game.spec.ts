@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { CAMPAIGNS, CAMPAIGN_LEVELS } from '../src/data/levels';
 import { generateDailyPuzzle, generatePuzzle } from '../src/engine/generator';
 import { newGame } from '../src/engine/game';
+import { analyzeTerritoryIslands } from '../src/engine/palettes';
+import { getPuzzleDoubleRegions, getRegionCount } from '../src/engine/solver';
 import { validateMap } from '../scripts/map-validator';
 import { once } from 'node:events';
 // @ts-expect-error The test server is a plain JavaScript utility.
@@ -381,10 +383,10 @@ test('gold hint frame and translucent preview remain distinct with white divider
   await expect(frame).toHaveCSS('outline-color','rgb(23, 23, 23)');
   await expect(frame).toHaveCSS('animation-name','hint-gold-pulse');
   await expect(frame).toHaveCSS('animation-duration','1.6s');
-  const x = page.getByTestId('hint-proposed-x').first().locator('path');
-  await expect(x).toHaveAttribute('fill','#fbbf24');
-  await expect(x).toHaveAttribute('fill-opacity','0.6');
-  await expect(x).toHaveAttribute('stroke','#171717');
+  const primaryX = page.locator('[data-testid="hint-proposed-x"][data-hint-role="primary"]');
+  await expect(primaryX).toBeVisible();
+  await expect(primaryX.getByTestId('hint-target-ring')).toHaveAttribute('stroke', '#dc2626');
+  await expect(primaryX.getByTestId('hint-proposed-x-mark')).toHaveAttribute('stroke', '#dc2626');
   await page.emulateMedia({reducedMotion:'reduce'});
   await expect(frame).toHaveCSS('animation-iteration-count','1');
 });
@@ -503,6 +505,7 @@ test('Campaign 9 twist levels render pillars, twin dens, and anchor cats cleanly
   const blockedLoc = page.locator(`[data-row="${pillarsLevel.blockedCells![0].row}"][data-col="${pillarsLevel.blockedCells![0].col}"]`);
   await expect(blockedLoc).toHaveAttribute('data-blocked', 'true');
   await expect(blockedLoc).toBeDisabled();
+  await expect(blockedLoc.getByTestId('pillar-icon')).toBeVisible();
 
   // 2. Twin Den (level-804): verify 2x badge, spotlight chip, and full completion
   await page.getByRole('button', { name: 'Levels', exact: true }).click();
@@ -619,4 +622,67 @@ test('multi-twist header wraps cleanly on narrow phones, modals close on Escape,
   await expect(page.getByRole('dialog', { name: 'Daily Puzzles' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('split territory spotlight island badge decrements as X marks cover islands and restores on unmark', async ({ page }) => {
+  // Prefer a level with >= 3 islands in one region and no locked anchor cats
+  let targetLevel = CAMPAIGN_LEVELS[0];
+  let targetReg = -1;
+  let targetIslands: number[][] = [];
+  for (const minIslands of [3, 2]) {
+    for (const lvl of CAMPAIGN_LEVELS) {
+      if (lvl.givenCats?.length) continue;
+      const doubleSpec = getPuzzleDoubleRegions(lvl);
+      const { islandsByRegion } = analyzeTerritoryIslands(
+        lvl.regions,
+        lvl.size,
+        lvl.blockedCells,
+        getRegionCount(lvl.size, doubleSpec)
+      );
+      const regIdx = islandsByRegion.findIndex(isls => isls.length >= minIslands);
+      if (regIdx !== -1) {
+        targetLevel = lvl;
+        targetReg = regIdx;
+        targetIslands = [...islandsByRegion[regIdx]].sort((a, b) => a.length - b.length);
+        break;
+      }
+    }
+    if (targetReg !== -1) break;
+  }
+  expect(targetReg).toBeGreaterThanOrEqual(0);
+  const initialCount = targetIslands.length;
+  const size = targetLevel.size;
+
+  await page.addInitScript(game => localStorage.setItem('meowdoku_saved_session_v2', JSON.stringify(game)), newGame(targetLevel, 'campaign'));
+  await page.goto('./');
+
+  const badge = page.getByTestId(`spotlight-chip-islands-${targetReg}`);
+  await expect(badge).toHaveText(`×${initialCount}`);
+
+  // Also open spotlight for this territory so we verify the clear-label (×N) updates live
+  await page.getByTestId(`spotlight-chip-${targetReg}`).click();
+  const clearBtn = page.getByTestId('spotlight-clear');
+  await expect(clearBtn).toContainText(`(×${initialCount})`);
+
+  // Cover the smallest island completely with X's (default Mark mode)
+  const firstIsland = targetIslands[0];
+  for (const idx of firstIsland) {
+    const r = Math.floor(idx / size);
+    const c = idx % size;
+    await page.locator(`[data-row="${r}"][data-col="${c}"]`).click();
+  }
+
+  if (initialCount >= 3) {
+    await expect(badge).toHaveText(`×${initialCount - 1}`);
+    await expect(clearBtn).toContainText(`(×${initialCount - 1})`);
+  } else {
+    await expect(badge).toHaveCount(0);
+    await expect(clearBtn).not.toContainText('(×');
+  }
+
+  // Unmark one cell in that island -> badge restores to initialCount
+  const unmarkIdx = firstIsland[0];
+  await page.locator(`[data-row="${Math.floor(unmarkIdx / size)}"][data-col="${unmarkIdx % size}"]`).click();
+  await expect(badge).toHaveText(`×${initialCount}`);
+  await expect(clearBtn).toContainText(`(×${initialCount})`);
 });

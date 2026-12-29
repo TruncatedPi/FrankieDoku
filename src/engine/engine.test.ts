@@ -7,7 +7,7 @@ import {
   getAutoCrossCells,
 } from './solver';
 import { countDisjointRegions, generateDailyPuzzle, generatePuzzle } from './generator';
-import { analyzePaletteDistances, analyzeTerritoryIslands, getTerritoryPatternImage, selectTexturedRegions, REGION_PALETTES } from './palettes';
+import { analyzePaletteDistances, analyzeTerritoryIslands, countUncoveredTerritoryIslands, getTerritoryPatternImage, selectTexturedRegions, REGION_PALETTES } from './palettes';
 import { CAMPAIGN_LEVELS, CAMPAIGNS, LEVELS_PER_CAMPAIGN } from '../data/levels';
 import { BoardCell } from './types';
 
@@ -115,6 +115,43 @@ describe('Meowdoku Engine & Rules', () => {
     for (let reg = 1; reg < 12; reg++) {
       assert.ok(getTerritoryPatternImage(reg)?.startsWith('url("data:image/svg+xml,'));
     }
+  });
+
+  test('countUncoveredTerritoryIslands decrements only when an entire island is X-covered', () => {
+    // Region 0 has 3 islands (excluding blocked cell [0,1]); Region 1 is 1 contiguous island.
+    const regions = [
+      [0, 0, 1, 1],
+      [2, 2, 1, 1],
+      [0, 2, 2, 0],
+      [0, 2, 2, 0],
+    ];
+    const blockedCells = [{ row: 0, col: 1 }];
+    const { islandCounts, islandsByRegion } = analyzeTerritoryIslands(regions, 4, blockedCells, 3);
+    assert.deepEqual(islandCounts, [3, 1, 1]);
+    assert.equal(islandsByRegion[0].reduce((sum, isl) => sum + isl.length, 0), 5);
+
+    const cells: Pick<BoardCell, 'state'>[] = Array.from({ length: 16 }, () => ({ state: 'empty' as const }));
+    assert.deepEqual(countUncoveredTerritoryIslands(islandsByRegion, cells), [3, 1, 1]);
+
+    // Partially covering one island of region 0 does not decrement
+    cells[2 * 4 + 0].state = 'mark';
+    assert.deepEqual(countUncoveredTerritoryIslands(islandsByRegion, cells), [3, 1, 1]);
+
+    // Placing an X in the middle of contiguous region 1 never increases its island count above 1
+    cells[0 * 4 + 2].state = 'mark';
+    assert.deepEqual(countUncoveredTerritoryIslands(islandsByRegion, cells), [3, 1, 1]);
+
+    // Fully covering the 2-cell island at [2,0],[3,0] decrements region 0 from 3 to 2
+    cells[3 * 4 + 0].state = 'mark';
+    assert.deepEqual(countUncoveredTerritoryIslands(islandsByRegion, cells), [2, 1, 1]);
+
+    // Fully covering the 1-cell island at [0,0] decrements region 0 from 2 to 1
+    cells[0 * 4 + 0].state = 'mark';
+    assert.deepEqual(countUncoveredTerritoryIslands(islandsByRegion, cells), [1, 1, 1]);
+
+    // Removing an X restores the count back from 1 to 2
+    cells[3 * 4 + 0].state = 'empty';
+    assert.deepEqual(countUncoveredTerritoryIslands(islandsByRegion, cells), [2, 1, 1]);
   });
 });
 

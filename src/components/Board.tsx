@@ -9,6 +9,7 @@ import {
   getTerritoryPatternImage,
   selectTexturedRegions,
   analyzeTerritoryIslands,
+  countUncoveredTerritoryIslands,
 } from '../engine/palettes';
 import { recordBoardPrimaryPointerDown } from '../utils/interactionGuard';
 
@@ -79,9 +80,14 @@ export const Board: React.FC<BoardProps> = ({
     [puzzle.blockedCells, size]
   );
 
-  const { islandCounts, cellCounts } = useMemo(
+  const { islandCounts, cellCounts, islandsByRegion } = useMemo(
     () => analyzeTerritoryIslands(puzzle.regions, size, puzzle.blockedCells, regionCount),
     [puzzle.regions, size, puzzle.blockedCells, regionCount]
+  );
+
+  const remainingIslandCounts = useMemo(
+    () => countUncoveredTerritoryIslands(islandsByRegion, cells),
+    [islandsByRegion, cells]
   );
 
   const regionCatsCount = useMemo(() => {
@@ -342,11 +348,12 @@ export const Board: React.FC<BoardProps> = ({
               !isBlocked &&
               cell.state === 'empty' &&
               ((isPrimaryHint && activeHint?.type === 'placement') || involved?.fadedState === 'cat');
+            const isPrimaryElimination = isPrimaryHint && activeHint?.type === 'elimination';
             const showFadedMark =
               !isBlocked &&
               cell.state === 'empty' &&
               !showFadedCat &&
-              ((isPrimaryHint && activeHint?.type === 'elimination') || involved?.fadedState === 'mark');
+              (isPrimaryElimination || involved?.fadedState === 'mark');
 
             // Compute border thickness based on whether neighbor has different region or pillar boundary
             const hasTopBorder =
@@ -387,6 +394,11 @@ export const Board: React.FC<BoardProps> = ({
               if (isSpotlightTarget) {
                 insetShadows.push('inset 0 0 0 2px rgba(255, 255, 255, 0.92)');
               }
+            } else {
+              insetShadows.push(
+                'inset 0 0 0 1.5px rgba(248, 250, 252, 0.35)',
+                'inset 0 2px 5px rgba(0, 0, 0, 0.55)'
+              );
             }
 
             // Unit satisfaction dimming
@@ -450,12 +462,12 @@ export const Board: React.FC<BoardProps> = ({
                 style={{
                   touchAction: 'none',
                   backgroundColor: isBlocked
-                    ? '#1e293b'
+                    ? '#334155'
                     : cell.hasConflict && highlightConflicts
                     ? undefined
                     : bgCol,
                   backgroundImage: isBlocked
-                    ? 'repeating-linear-gradient(135deg, rgba(255,255,255,0.09) 0 4px, transparent 4px 8px)'
+                    ? 'repeating-linear-gradient(135deg, rgba(15,23,42,0.45) 0 3px, rgba(241,245,249,0.14) 3px 6px)'
                     : cell.hasConflict && highlightConflicts
                     ? undefined
                     : patternImage,
@@ -472,12 +484,33 @@ export const Board: React.FC<BoardProps> = ({
                 }}
               >
                 {(isPrimaryHint || involved?.highlight) && <span aria-hidden="true" data-testid="hint-cell-outline" className="hint-cell-outline absolute inset-0 pointer-events-none z-30 rounded-sm" />}
-                {/* Blocked Stone Pillar Tile */}
+                {/* Blocked Stone Pillar Tile (Greek Ionic Column) */}
                 {isBlocked && (
-                  <div className="w-[58%] h-[58%] flex items-center justify-center pointer-events-none select-none opacity-80">
-                    <svg viewBox="0 0 24 24" className="w-full h-full" aria-hidden="true">
-                      <rect x="4" y="5" width="16" height="14" rx="3" fill="#475569" stroke="#cbd5e1" strokeWidth="1.5" />
-                      <path d="M7 9 H17 M7 12 H17 M7 15 H17" stroke="#94a3b8" strokeWidth="1.4" strokeLinecap="round" />
+                  <div className="w-[86%] h-[86%] flex items-center justify-center pointer-events-none select-none">
+                    <svg
+                      data-testid="pillar-icon"
+                      viewBox="0 0 32 32"
+                      className="w-full h-full drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
+                      aria-hidden="true"
+                    >
+                      {/* Top abacus cap */}
+                      <rect x="4.5" y="2.5" width="23" height="3.2" rx="1" fill="#f8fafc" stroke="#0f172a" strokeWidth="1.4" />
+                      {/* Capital neck / echinus */}
+                      <rect x="9" y="5.7" width="14" height="4.8" fill="#e2e8f0" stroke="#0f172a" strokeWidth="1.3" />
+                      {/* Left Ionic volute scroll */}
+                      <circle cx="7.5" cy="8.5" r="3.6" fill="#f8fafc" stroke="#0f172a" strokeWidth="1.4" />
+                      <path d="M9.4 8.3 A1.9 1.9 0 1 0 6.8 10.2" fill="none" stroke="#334155" strokeWidth="1.25" strokeLinecap="round" />
+                      <circle cx="7.5" cy="8.5" r="0.85" fill="#0f172a" />
+                      {/* Right Ionic volute scroll */}
+                      <circle cx="24.5" cy="8.5" r="3.6" fill="#f8fafc" stroke="#0f172a" strokeWidth="1.4" />
+                      <path d="M22.6 8.3 A1.9 1.9 0 1 1 25.2 10.2" fill="none" stroke="#334155" strokeWidth="1.25" strokeLinecap="round" />
+                      <circle cx="24.5" cy="8.5" r="0.85" fill="#0f172a" />
+                      {/* Fluted column shaft */}
+                      <rect x="10.2" y="10.5" width="11.6" height="14.2" fill="#f8fafc" stroke="#0f172a" strokeWidth="1.4" />
+                      <path d="M13 12.2 V23 M16 12.2 V23 M19 12.2 V23" stroke="#475569" strokeWidth="1.3" strokeLinecap="round" />
+                      {/* Stepped Greek base (torus + plinth) */}
+                      <rect x="7.5" y="24.5" width="17" height="2.4" rx="0.8" fill="#e2e8f0" stroke="#0f172a" strokeWidth="1.3" />
+                      <rect x="4.5" y="26.9" width="23" height="2.8" rx="0.9" fill="#cbd5e1" stroke="#0f172a" strokeWidth="1.4" />
                     </svg>
                   </div>
                 )}
@@ -568,18 +601,47 @@ export const Board: React.FC<BoardProps> = ({
                   </div>
                 )}
 
-                {/* Translucent gold preview: distinct from the player's placed marks. */}
-                {showFadedMark && (
-                  <div className="w-[85%] h-[85%] flex items-center justify-center pointer-events-none select-none">
-                    <svg data-testid="hint-proposed-x" viewBox="0 0 24 24" className="w-full h-full" aria-hidden="true">
-                      <path d="M6 3 L12 9 L18 3 L21 6 L15 12 L21 18 L18 21 L12 15 L6 21 L3 18 L9 12 L3 6 Z"
-                        fill="#fbbf24" fillOpacity="0.6" stroke="#171717" strokeWidth="0.8" strokeLinejoin="round" />
-                    </svg>
-                  </div>
-                )}
+                {/* High-contrast red target + X preview for elimination hints */}
+                {showFadedMark &&
+                  (isPrimaryElimination ? (
+                    <div className="w-[90%] h-[90%] flex items-center justify-center pointer-events-none select-none">
+                      <svg
+                        data-testid="hint-proposed-x"
+                        data-hint-role="primary"
+                        viewBox="0 0 32 32"
+                        className="w-full h-full drop-shadow-md"
+                        aria-hidden="true"
+                      >
+                        {/* Translucent white bullseye disc & halo so red stays sharp even on red territories */}
+                        <circle cx="16" cy="16" r="10.5" fill="#ffffff" fillOpacity="0.86" />
+                        <circle cx="16" cy="16" r="10.5" fill="none" stroke="#ffffff" strokeWidth="4.6" />
+                        <path d="M16 1.8 V6.2 M16 25.8 V30.2 M1.8 16 H6.2 M25.8 16 H30.2" stroke="#ffffff" strokeWidth="4.6" strokeLinecap="round" />
+                        {/* Red target ring and 4 cardinal crosshair ticks */}
+                        <circle data-testid="hint-target-ring" cx="16" cy="16" r="10.5" fill="none" stroke="#dc2626" strokeWidth="2.4" />
+                        <path d="M16 2.2 V6.2 M16 25.8 V29.8 M2.2 16 H6.2 M25.8 16 H29.8" stroke="#dc2626" strokeWidth="2.4" strokeLinecap="round" />
+                        {/* Bold red X centered inside the target */}
+                        <path data-testid="hint-proposed-x-mark" d="M11 11 L21 21 M21 11 L11 21" stroke="#dc2626" strokeWidth="3.4" strokeLinecap="round" />
+                      </svg>
+                    </div>
+                  ) : (
+                    <div className="w-[82%] h-[82%] flex items-center justify-center opacity-80 pointer-events-none select-none">
+                      <svg
+                        data-testid="hint-proposed-x"
+                        data-hint-role="secondary"
+                        viewBox="0 0 32 32"
+                        className="w-full h-full drop-shadow-sm"
+                        aria-hidden="true"
+                      >
+                        <circle cx="16" cy="16" r="10.5" fill="#ffffff" fillOpacity="0.72" />
+                        <circle cx="16" cy="16" r="10.5" fill="none" stroke="#ffffff" strokeWidth="3.8" />
+                        <circle data-testid="hint-target-ring" cx="16" cy="16" r="10.5" fill="none" stroke="#ef4444" strokeWidth="2" strokeDasharray="4 2.5" />
+                        <path data-testid="hint-proposed-x-mark" d="M11.5 11.5 L20.5 20.5 M20.5 11.5 L11.5 20.5" stroke="#dc2626" strokeWidth="3" strokeLinecap="round" />
+                      </svg>
+                    </div>
+                  ))}
 
-                {/* Hint Sparkle Indicator on primary hinted cell */}
-                {isPrimaryHint && (
+                {/* Hint Sparkle Indicator on primary placement hinted cell */}
+                {isPrimaryHint && activeHint?.type !== 'elimination' && (
                   <div
                     className={`absolute ${isLargeGrid ? 'top-0.5 right-0.5' : 'top-1 right-1'} text-amber-500 animate-bounce`}
                   >
@@ -612,12 +674,25 @@ export const Board: React.FC<BoardProps> = ({
             const bgCol = palette[reg % palette.length];
             const patternImg = territoryPatterns && texturedRegions.has(reg) ? getTerritoryPatternImage(reg) : undefined;
             const name = colorNames[reg % colorNames.length];
-            const islands = islandCounts[reg] ?? 1;
+            const totalIslands = islandCounts[reg] ?? 1;
+            const remainingIslands = remainingIslandCounts[reg] ?? totalIslands;
             const squares = cellCounts[reg] ?? 0;
             const isDoubleDen = isDoubleRegion(reg, doubleSpec);
             const placedInReg = regionCatsCount[reg] ?? 0;
             const isSatisfied = satisfiedRegions.has(reg);
             const isActive = spotlightRegion === reg;
+            const islandAriaSuffix =
+              totalIslands > 1
+                ? remainingIslands === totalIslands
+                  ? `, ${totalIslands} islands`
+                  : `, ${remainingIslands} of ${totalIslands} islands open`
+                : '';
+            const islandTitleSuffix =
+              totalIslands > 1
+                ? remainingIslands === totalIslands
+                  ? ` across ${totalIslands} split islands`
+                  : ` (${remainingIslands} of ${totalIslands} split islands open)`
+                : '';
 
             return (
               <button
@@ -625,8 +700,8 @@ export const Board: React.FC<BoardProps> = ({
                 type="button"
                 data-testid={`spotlight-chip-${reg}`}
                 aria-pressed={isActive}
-                aria-label={`Spotlight Territory ${name} (${squares} squares${isDoubleDen ? ', needs 2 cats' : ''}${islands > 1 ? `, ${islands} islands` : ''})`}
-                title={`Territory ${name}: ${squares} squares${isDoubleDen ? ' (Twin Den: needs 2 cats)' : ''}${islands > 1 ? ` across ${islands} split islands` : ''} — tap to spotlight`}
+                aria-label={`Spotlight Territory ${name} (${squares} squares${isDoubleDen ? ', needs 2 cats' : ''}${islandAriaSuffix})`}
+                title={`Territory ${name}: ${squares} squares${isDoubleDen ? ' (Twin Den: needs 2 cats)' : ''}${islandTitleSuffix} — tap to spotlight`}
                 onClick={() => setSpotlightRegion((prev) => (prev === reg ? null : reg))}
                 className={`relative ${spotlightPreset.chip} border-2 transition-all flex items-center justify-center gap-0.5 shrink-0 touch-manipulation ${
                   isActive
@@ -649,12 +724,12 @@ export const Board: React.FC<BoardProps> = ({
                     {placedInReg === 1 ? '1/2' : '2×'}
                   </span>
                 )}
-                {islands > 1 && (
+                {remainingIslands > 1 && (
                   <span
                     data-testid={`spotlight-chip-islands-${reg}`}
                     className={`${spotlightPreset.badge} rounded bg-black/70 text-white font-extrabold leading-tight tracking-tighter`}
                   >
-                    ×{islands}
+                    ×{remainingIslands}
                   </span>
                 )}
                 {isSatisfied && (
@@ -680,8 +755,8 @@ export const Board: React.FC<BoardProps> = ({
           >
             <span className="truncate max-w-[72px] sm:max-w-[110px]">
               {colorNames[spotlightRegion % colorNames.length]}
-              {(islandCounts[spotlightRegion] ?? 1) > 1
-                ? ` (×${islandCounts[spotlightRegion]})`
+              {(remainingIslandCounts[spotlightRegion] ?? 1) > 1
+                ? ` (×${remainingIslandCounts[spotlightRegion]})`
                 : ''}
             </span>
             <X className="w-3 h-3 shrink-0" />
